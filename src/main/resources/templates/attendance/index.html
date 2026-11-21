@@ -269,8 +269,13 @@
                                         <i class="bi bi-lightning-charge-fill me-1"></i> Giả lập Điểm danh Hàng loạt
                                     </button>
                                 </div>
-                                <div class="mt-2 small text-muted">
-                                    <i class="bi bi-terminal me-1"></i>Hoặc chạy trực tiếp ứng dụng Python OpenCV: <code>python cam-simulation/camera_client.py --simulate</code>
+                                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+                                    <div class="small text-muted">
+                                        <i class="bi bi-cpu text-primary me-1"></i>Python OpenCV AI tự động nhận diện khuôn mặt từ <code>cam-simulation/dataset/</code> & chấm công ngay.
+                                    </div>
+                                    <button class="btn btn-sm btn-dark fw-semibold" onclick="launchPythonDesktopCam()">
+                                        <i class="bi bi-window-stack me-1"></i> Mở App Python Camera AI
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -1172,12 +1177,27 @@
                 }
             }
 
+            let webcamAutoRecognizeTimer = null;
+
+            async function launchPythonDesktopCam() {
+                try {
+                    const res = await fetchApi('/api/v1/attendance/launch-python-cam', { method: 'POST' });
+                    showAlert((res && res.message) || 'Đã khởi chạy cửa sổ Python Camera AI tự động nhận diện & chấm công!', 'success');
+                } catch (e) {
+                    showAlert(e.message || 'Không thể khởi chạy Python Camera AI', 'danger');
+                }
+            }
+
             async function toggleBrowserWebcam() {
                 const videoEl = document.getElementById('browser-webcam-video');
                 const simCanvas = document.getElementById('simulated-cam-canvas');
                 const btn = document.getElementById('btn-toggle-webcam');
 
                 if (webcamStream) {
+                    if (webcamAutoRecognizeTimer) {
+                        clearInterval(webcamAutoRecognizeTimer);
+                        webcamAutoRecognizeTimer = null;
+                    }
                     webcamStream.getTracks().forEach(t => t.stop());
                     webcamStream = null;
                     videoEl.classList.add('d-none');
@@ -1192,8 +1212,38 @@
                     videoEl.classList.remove('d-none');
                     simCanvas.classList.add('d-none');
                     btn.innerHTML = '<i class="bi bi-camera-video-off me-1"></i> Chuyển về Khung Giả lập AI';
+                    showAlert('Đã bật Webcam! Hệ thống Python AI đang tự động quét khuôn mặt và chấm công...', 'info');
+
+                    // Tự động chụp khung hình mỗi 2.2 giây gửi về Python OpenCV AI để nhận diện & chấm công tự động
+                    webcamAutoRecognizeTimer = setInterval(async () => {
+                        if (!webcamStream || videoEl.videoWidth === 0) return;
+                        try {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = videoEl.videoWidth || 640;
+                            canvas.height = videoEl.videoHeight || 480;
+                            canvas.getContext('2d').drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+                            const frameBase64 = canvas.toDataURL('image/jpeg', 0.85);
+
+                            const res = await fetchApi('/api/v1/attendance/recognize-frame', {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                    frame_base64: frameBase64,
+                                    device_id: 'WEB-CAM-AI-AUTO'
+                                })
+                            });
+                            const data = res.data || res;
+                            if (data && data.status === 'SUCCESS') {
+                                showAlert(data.message || `Tự động điểm danh khuôn mặt: ${data.employeeName} (${data.type})`, 'success');
+                                await loadRecentFaceLogs();
+                                await loadAttendanceRecords();
+                                await loadLegacyAttendances();
+                            }
+                        } catch (err) {
+                            // Bỏ qua lỗi frame đơn lẻ
+                        }
+                    }, 2200);
                 } catch (e) {
-                    showAlert('Máy tính không có Webcam vật lý hoặc chưa cấp quyền Camera. Đang sử dụng Khung Giả lập Camera AI!', 'info');
+                    showAlert('Máy tính không có Webcam vật lý hoặc chưa cấp quyền Camera. Bạn có thể bấm "Mở App Python Camera AI" để chạy tự động!', 'info');
                 }
             }
         </script>

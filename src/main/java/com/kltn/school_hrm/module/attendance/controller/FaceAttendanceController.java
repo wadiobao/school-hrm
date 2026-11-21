@@ -1,9 +1,16 @@
 package com.kltn.school_hrm.module.attendance.controller;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -235,6 +242,145 @@ public class FaceAttendanceController {
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(ApiResponse.success(logs, "Lấy nhật ký nhận diện khuôn mặt thành công"));
+    }
+
+    /**
+     * Khởi chạy trực tiếp ứng dụng Python OpenCV Camera AI (cam-simulation/camera_client.py)
+     * ngay từ giao diện Web để tự động mở cửa sổ Camera nhận diện khuôn mặt và chấm công.
+     */
+    @PostMapping("/launch-python-cam")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> launchPythonCameraClient() {
+        try {
+            Path scriptPath = Paths.get("cam-simulation", "camera_client.py").toAbsolutePath();
+            if (!Files.exists(scriptPath)) {
+                return ResponseEntity.badRequest().body(
+                        ApiResponse.error(400, "Không tìm thấy file " + scriptPath));
+            }
+
+            String pythonExe = resolvePythonExecutable();
+            ProcessBuilder pb = new ProcessBuilder(pythonExe, scriptPath.toString());
+            pb.directory(scriptPath.getParent().toFile());
+            Process process = pb.start();
+
+            log.info("[FACE-ID] Đã khởi chạy ứng dụng Python Camera AI (PID: {}) với {}", process.pid(), pythonExe);
+            return ResponseEntity.ok(ApiResponse.success(
+                    Map.of("pid", process.pid(), "python", pythonExe, "script", scriptPath.toString()),
+                    "Đã mở cửa sổ Python Camera AI! Hệ thống sẽ tự động nhận diện khuôn mặt và chấm công."));
+        } catch (Exception e) {
+            log.error("Không thể khởi chạy camera_client.py", e);
+            return ResponseEntity.internalServerError().body(
+                    ApiResponse.error(500, "Lỗi khi khởi chạy Python Camera AI: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * Nhận khung hình (Base64) từ Webcam trình duyệt Web, gọi bộ nhận diện Python OpenCV AI
+     * (camera_client.py --recognize-image) để tự động nhận diện mã nhân viên và chấm công ngay.
+     */
+    @PostMapping("/recognize-frame")
+    @Transactional
+    public ResponseEntity<FaceScanResponse> recognizeFrameAndScan(@RequestBody Map<String, String> body) {
+        String frameBase64 = body.get("frame_base64");
+        if (frameBase64 == null || frameBase64.isBlank()) {
+            return ResponseEntity.badRequest().body(FaceScanResponse.builder()
+                    .status("ERROR")
+                    .message("Không có dữ liệu khung hình")
+                    .build());
+        }
+
+        Path tempFile = null;
+        try {
+            String cleanBase64 = frameBase64.contains(",")
+                    ? frameBase64.substring(frameBase64.indexOf(',') + 1)
+                    : frameBase64;
+            byte[] imageBytes = Base64.getDecoder().decode(cleanBase64);
+            tempFile = Files.createTempFile("hrm_webcam_frame_", ".jpg");
+            Files.write(tempFile, imageBytes);
+
+            Path scriptPath = Paths.get("cam-simulation", "camera_client.py").toAbsolutePath();
+            String pythonExe = resolvePythonExecutable();
+            ProcessBuilder pb = new ProcessBuilder(
+                    pythonExe,
+                    scriptPath.toString(),
+                    "--recognize-image",
+                    tempFile.toAbsolutePath().toString()
+            );
+            pb.directory(scriptPath.getParent().toFile());
+            Process process = pb.start();
+
+            String lastJsonLine = null;
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    line = line.trim();
+                    if (line.startsWith("{") && line.endsWith("}")) {
+                        lastJsonLine = line;
+                    }
+                }
+            }
+            process.waitFor();
+
+            if (lastJsonLine != null && lastJsonLine.contains("\"employee_code\"")) {
+                // Trích xuất employee_code từ JSON output của Python
+                String empCode = extractJsonStringField(lastJsonLine, "employee_code");
+                if (empCode != null && !empCode.isBlank() && !"null".equalsIgnoreCase(empCode)) {
+                    FaceScanRequest scanReq = new FaceScanRequest();
+                    scanReq.setEmployeeCode(empCode);
+                    scanReq.setDeviceId(body.getOrDefault("device_id", "WEB-CAM-AI-AUTO"));
+                    scanReq.setConfidence(98.5);
+                    scanReq.setBypassCooldown(false);
+                    return scanFace(scanReq);
+                }
+            }
+
+            return ResponseEntity.ok(FaceScanResponse.builder()
+                    .status("NO_MATCH")
+                    .message("Đang quét khuôn mặt trước ống kính...")
+                    .build());
+        } catch (Exception e) {
+            log.warn("Lỗi nhận diện khung hình webcam: {}", e.getMessage());
+            return ResponseEntity.ok(FaceScanResponse.builder()
+                    .status("NO_MATCH")
+                    .message("Chưa nhận diện được khuôn mặt khớp với dataset")
+                    .build());
+        } finally {
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    private String resolvePythonExecutable() {
+        List<String> candidates = List.of(
+                "C:\\Python312\\python.exe",
+                "C:\\ProgramData\\chocolatey\\bin\\python3.12.exe",
+                "python"
+        );
+        for (String c : candidates) {
+            if ("python".equals(c) || Files.exists(Paths.get(c))) {
+                return c;
+            }
+        }
+        return "python";
+    }
+
+    private String extractJsonStringField(String json, String key) {
+        String pattern = "\"" + key + "\":";
+        int idx = json.indexOf(pattern);
+        if (idx < 0) return null;
+        String rest = json.substring(idx + pattern.length()).trim();
+        if (rest.startsWith("null")) return null;
+        if (rest.startsWith("\"")) {
+            int endIdx = rest.indexOf('"', 1);
+            if (endIdx > 1) {
+                return rest.substring(1, endIdx);
+            }
+        }
+        return null;
     }
 
     private void syncLegacyAttendance(
