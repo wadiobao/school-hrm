@@ -6,30 +6,24 @@
 <html th:replace="~{layout/main-layout :: layout(~{::content}, ~{::scripts}, 'Quản lý Nghỉ phép')}">
 
     <div th:fragment="content">
-        <!-- Leave Balance Summary Cards (Quỹ nghỉ phép năm) -->
-        <div class="row g-3 mb-4" id="leave-balance-container">
+        <!-- Chính sách Nghỉ dạy theo Năm học & Nghỉ hè (Không áp dụng quỹ phép năm) -->
+        <div class="alert alert-info border-0 shadow-sm d-flex align-items-center mb-4">
+            <i class="bi bi-calendar2-week-fill fs-4 me-3 text-primary"></i>
+            <div class="small">
+                <strong>Chế độ nghỉ theo Năm học (Không sử dụng quỹ phép):</strong> Giáo viên làm việc trong năm học và được hưởng <strong>Kỳ nghỉ hè</strong> (mặc định 01/06 – 31/08). Khi xin nghỉ trong năm học, <strong>bắt buộc phải đăng ký Giáo viên dạy thay hoặc Lịch dạy bù vào ngày khác</strong>.
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4" id="leave-summary-container">
             <div class="col-sm-6 col-xl-3">
                 <div class="card border-0 shadow-sm bg-primary bg-opacity-10 h-100">
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
-                                <div class="text-primary fw-semibold small text-uppercase">Tổng quỹ phép năm</div>
-                                <h3 class="fw-bold mt-2 mb-0 text-primary" id="balance-total-days">-- ngày</h3>
+                                <div class="text-primary fw-semibold small text-uppercase">Tổng đơn nghỉ năm học</div>
+                                <h3 class="fw-bold mt-2 mb-0 text-primary" id="stat-total-leaves">0 đơn</h3>
                             </div>
-                            <div class="fs-1 text-primary opacity-50"><i class="bi bi-calendar2-heart"></i></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-sm-6 col-xl-3">
-                <div class="card border-0 shadow-sm bg-danger bg-opacity-10 h-100">
-                    <div class="card-body">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <div class="text-danger fw-semibold small text-uppercase">Đã nghỉ (Used)</div>
-                                <h3 class="fw-bold mt-2 mb-0 text-danger" id="balance-used-days">-- ngày</h3>
-                            </div>
-                            <div class="fs-1 text-danger opacity-50"><i class="bi bi-calendar-x"></i></div>
+                            <div class="fs-1 text-primary opacity-50"><i class="bi bi-file-earmark-text"></i></div>
                         </div>
                     </div>
                 </div>
@@ -39,10 +33,23 @@
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
-                                <div class="text-warning-emphasis fw-semibold small text-uppercase">Đang duyệt (Pending)</div>
-                                <h3 class="fw-bold mt-2 mb-0 text-warning-emphasis" id="balance-pending-days">-- ngày</h3>
+                                <div class="text-warning-emphasis fw-semibold small text-uppercase">Chờ duyệt</div>
+                                <h3 class="fw-bold mt-2 mb-0 text-warning-emphasis" id="stat-pending-leaves">0 đơn</h3>
                             </div>
                             <div class="fs-1 text-warning opacity-50"><i class="bi bi-hourglass-split"></i></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm bg-info bg-opacity-10 h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="text-info-emphasis fw-semibold small text-uppercase">Có GV dạy thay</div>
+                                <h3 class="fw-bold mt-2 mb-0 text-info-emphasis" id="stat-substitute-leaves">0 đơn</h3>
+                            </div>
+                            <div class="fs-1 text-info opacity-50"><i class="bi bi-people-fill"></i></div>
                         </div>
                     </div>
                 </div>
@@ -52,10 +59,10 @@
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
-                                <div class="text-success fw-semibold small text-uppercase">Còn lại khả dụng</div>
-                                <h3 class="fw-bold mt-2 mb-0 text-success" id="balance-remaining-days">-- ngày</h3>
+                                <div class="text-success fw-semibold small text-uppercase">Dạy bù hôm khác</div>
+                                <h3 class="fw-bold mt-2 mb-0 text-success" id="stat-makeup-leaves">0 đơn</h3>
                             </div>
-                            <div class="fs-1 text-success opacity-50"><i class="bi bi-check-circle"></i></div>
+                            <div class="fs-1 text-success opacity-50"><i class="bi bi-calendar-check-fill"></i></div>
                         </div>
                     </div>
                 </div>
@@ -90,7 +97,7 @@
                                 <th>Loại nghỉ phép</th>
                                 <th>Thời gian nghỉ</th>
                                 <th>Lý do</th>
-                                <th>Người dạy thay</th>
+                                <th>Phương án dạy bù</th>
                                 <th>Trạng thái</th>
                                 <th class="text-end pe-4">Xử lý</th>
                             </tr>
@@ -122,14 +129,12 @@
                                 </select>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label required">Loại nghỉ phép *</label>
+                                <label class="form-label required">Loại nghỉ *</label>
                                 <select id="leave-type" class="form-select" required>
-                                    <option value="ANNUAL">Nghỉ phép năm (ANNUAL)</option>
-                                    <option value="SICK">Nghỉ ốm (SICK)</option>
-                                    <option value="MATERNITY">Nghỉ thai sản (MATERNITY)</option>
-                                    <option value="UNPAID">Nghỉ không hưởng lương (UNPAID)</option>
-                                    <option value="BEREAVEMENT">Nghỉ tang lễ (BEREAVEMENT)</option>
-                                    <option value="WEDDING">Nghỉ cưới (WEDDING)</option>
+                                    <option value="PERSONAL">Nghỉ việc riêng / Công tác</option>
+                                    <option value="SICK">Nghỉ ốm</option>
+                                    <option value="EMERGENCY">Nghỉ đột xuất</option>
+                                    <option value="MATERNITY">Nghỉ thai sản</option>
                                 </select>
                             </div>
                             <div class="row g-2 mb-3">
@@ -142,11 +147,31 @@
                                     <input type="date" id="leave-endDate" class="form-control" required>
                                 </div>
                             </div>
-                            <div class="mb-3">
-                                <label class="form-label">Giáo viên hỗ trợ dạy thay (nếu có)</label>
-                                <select id="leave-substituteTeacherId" class="form-select">
-                                    <option value="">-- Không có --</option>
+                            <div class="mb-3 p-3 rounded-3 bg-light border">
+                                <label class="form-label fw-bold text-primary mb-2">Phương án dạy bù (Bắt buộc) *</label>
+                                <select id="leave-compensationType" class="form-select mb-3" onchange="onCompensationTypeChanged()" required>
+                                    <option value="SUBSTITUTE">Có giáo viên dạy thay / dạy bù</option>
+                                    <option value="MAKEUP_OTHER_DAY">Giáo viên tự dạy bù hôm khác</option>
                                 </select>
+
+                                <div id="comp-substitute-group">
+                                    <label class="form-label small fw-semibold required">Chọn giáo viên dạy thay *</label>
+                                    <select id="leave-substituteTeacherId" class="form-select">
+                                        <option value="">-- Chọn giáo viên dạy thay --</option>
+                                    </select>
+                                    <div class="form-text">Giáo viên dạy thay sẽ tự động được ghi nhận tiết dạy thay để tính thưởng dạy thêm.</div>
+                                </div>
+
+                                <div id="comp-makeup-group" class="d-none">
+                                    <div class="mb-2">
+                                        <label class="form-label small fw-semibold required">Ngày dạy bù dự kiến *</label>
+                                        <input type="date" id="leave-makeupDate" class="form-control">
+                                    </div>
+                                    <div>
+                                        <label class="form-label small fw-semibold">Ghi chú lịch dạy bù (Lớp / Tiết)</label>
+                                        <input type="text" id="leave-makeupNote" class="form-control" placeholder="VD: Dạy bù Tiết 4-5 lớp 6A1 chiều Thứ 5">
+                                    </div>
+                                </div>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Lý do xin nghỉ</label>
@@ -202,46 +227,31 @@
 
             document.addEventListener('DOMContentLoaded', async () => {
                 await loadEmployees();
-                loadLeaveBalance();
                 loadLeaveRequests();
             });
 
-            async function loadLeaveBalance() {
-                const user = getCurrentUser();
-                const currentYear = new Date().getFullYear();
-                
-                try {
-                    // Nếu là nhân viên/giáo viên thông thường và có employeeId gắn với user: hiển thị quỹ phép của chính mình
-                    // Nếu là quản trị viên/HR: hiển thị quỹ phép cá nhân nếu có, hoặc tổng quan quỹ phép toàn trường
-                    let endpoint = '/api/v1/leaves/balances';
-                    if (user && user.employeeId) {
-                        endpoint = `/api/v1/leaves/balances/employee/${user.employeeId}?year=${currentYear}`;
-                        const res = await fetchApi(endpoint);
-                        if (res && res.data) {
-                            const b = res.data;
-                            document.getElementById('balance-total-days').textContent = `${b.totalDays || 0} ngày`;
-                            document.getElementById('balance-remaining-days').textContent = `${b.remainingDays || 0} ngày`;
-                            document.getElementById('balance-pending-days').textContent = `${b.pendingDays || 0} ngày`;
-                            document.getElementById('balance-used-days').textContent = `${b.usedDays || 0} ngày`;
-                        }
-                    } else {
-                        // Cấp quản trị không gắn hồ sơ nhân viên: tổng hợp từ danh sách quỹ phép toàn trường
-                        const res = await fetchApi(`/api/v1/leaves/balances?year=${currentYear}`);
-                        if (res && res.data) {
-                            const list = res.data;
-                            const total = list.reduce((sum, item) => sum + (item.totalDays || 0), 0);
-                            const remaining = list.reduce((sum, item) => sum + (item.remainingDays || 0), 0);
-                            const pending = list.reduce((sum, item) => sum + (item.pendingDays || 0), 0);
-                            const used = list.reduce((sum, item) => sum + (item.usedDays || 0), 0);
+            function updateLeaveSummaryStats(requests) {
+                const total = requests.length;
+                const pending = requests.filter(r => r.status === 'PENDING').length;
+                const subCount = requests.filter(r => r.compensationType === 'SUBSTITUTE' || r.substituteTeacherId).length;
+                const makeupCount = requests.filter(r => r.compensationType === 'MAKEUP_OTHER_DAY').length;
 
-                            document.getElementById('balance-total-days').textContent = `${total} ngày`;
-                            document.getElementById('balance-remaining-days').textContent = `${remaining} ngày`;
-                            document.getElementById('balance-pending-days').textContent = `${pending} ngày`;
-                            document.getElementById('balance-used-days').textContent = `${used} ngày`;
-                        }
-                    }
-                } catch (e) {
-                    console.error('Error loading leave balance', e);
+                document.getElementById('stat-total-leaves').textContent = `${total} đơn`;
+                document.getElementById('stat-pending-leaves').textContent = `${pending} đơn`;
+                document.getElementById('stat-substitute-leaves').textContent = `${subCount} đơn`;
+                document.getElementById('stat-makeup-leaves').textContent = `${makeupCount} đơn`;
+            }
+
+            function onCompensationTypeChanged() {
+                const type = document.getElementById('leave-compensationType').value;
+                const subGroup = document.getElementById('comp-substitute-group');
+                const makeupGroup = document.getElementById('comp-makeup-group');
+                if (type === 'MAKEUP_OTHER_DAY') {
+                    subGroup.classList.add('d-none');
+                    makeupGroup.classList.remove('d-none');
+                } else {
+                    subGroup.classList.remove('d-none');
+                    makeupGroup.classList.add('d-none');
                 }
             }
 
@@ -272,6 +282,7 @@
                     const res = await fetchApi('/api/v1/leaves');
                     if (res && res.data) {
                         allLeaveRequests = res.data;
+                        updateLeaveSummaryStats(allLeaveRequests);
                         renderLeaveTable();
                     }
                 } catch (e) {
@@ -347,7 +358,13 @@
                                 <small class="text-muted">${req.totalDays || 0} ngày</small>
                             </td>
                             <td><small class="text-muted">${req.reason || 'Không có ghi chú'}</small></td>
-                            <td>${req.substituteTeacherName ? `<span class="badge bg-info bg-opacity-10 text-dark border">${req.substituteTeacherName}</span>` : '<span class="text-muted small">Không</span>'}</td>
+                            <td>
+                                ${req.compensationType === 'MAKEUP_OTHER_DAY'
+                                    ? `<span class="badge bg-success bg-opacity-10 text-success border border-success-subtle"><i class="bi bi-calendar-check me-1"></i>Dạy bù: ${formatDate(req.makeupDate)}</span>${req.makeupNote ? `<div class="small text-muted mt-1">${req.makeupNote}</div>` : ''}`
+                                    : (req.substituteTeacherName
+                                        ? `<span class="badge bg-info bg-opacity-10 text-dark border"><i class="bi bi-person-check me-1"></i>GV dạy thay: ${req.substituteTeacherName}</span>`
+                                        : '<span class="text-muted small">Chưa rõ</span>')}
+                            </td>
                             <td>${statusBadge}</td>
                             <td class="text-end pe-4">
                                 ${isPending ? (canApproveThis ? `
@@ -368,6 +385,8 @@
 
             function openCreateLeaveModal() {
                 document.getElementById('leaveForm').reset();
+                document.getElementById('leave-compensationType').value = 'SUBSTITUTE';
+                onCompensationTypeChanged();
                 const user = getCurrentUser();
                 const selEmp = document.getElementById('leave-employeeId');
                 if (user && user.employeeId) {
@@ -384,18 +403,33 @@
             }
 
             async function submitLeaveRequest() {
+                const compType = document.getElementById('leave-compensationType').value;
                 const subIdVal = document.getElementById('leave-substituteTeacherId').value;
+                const makeupDateVal = document.getElementById('leave-makeupDate').value;
+                const makeupNoteVal = document.getElementById('leave-makeupNote').value.trim();
+
                 const payload = {
                     employeeId: parseInt(document.getElementById('leave-employeeId').value),
                     leaveType: document.getElementById('leave-type').value,
                     startDate: document.getElementById('leave-startDate').value,
                     endDate: document.getElementById('leave-endDate').value,
                     reason: document.getElementById('leave-reason').value.trim(),
-                    substituteTeacherId: subIdVal ? parseInt(subIdVal) : null
+                    compensationType: compType,
+                    substituteTeacherId: compType === 'SUBSTITUTE' && subIdVal ? parseInt(subIdVal) : null,
+                    makeupDate: compType === 'MAKEUP_OTHER_DAY' && makeupDateVal ? makeupDateVal : null,
+                    makeupNote: compType === 'MAKEUP_OTHER_DAY' ? makeupNoteVal : null
                 };
 
                 if (!payload.employeeId || !payload.leaveType || !payload.startDate || !payload.endDate) {
                     showAlert('Vui lòng điền đủ các trường bắt buộc (*)', 'warning');
+                    return;
+                }
+                if (compType === 'SUBSTITUTE' && !payload.substituteTeacherId) {
+                    showAlert('Bắt buộc phải chọn Giáo viên dạy thay!', 'warning');
+                    return;
+                }
+                if (compType === 'MAKEUP_OTHER_DAY' && !payload.makeupDate) {
+                    showAlert('Bắt buộc phải chọn Ngày dạy bù!', 'warning');
                     return;
                 }
 
@@ -404,9 +438,8 @@
                         method: 'POST',
                         body: JSON.stringify(payload)
                     });
-                    showAlert('Đã gửi đơn xin nghỉ phép thành công!', 'success');
+                    showAlert('Đã gửi đơn xin nghỉ kèm phương án dạy bù thành công!', 'success');
                     closeModal('leaveModal');
-                    loadLeaveBalance();
                     loadLeaveRequests();
                 } catch (e) {
                     console.error('Submit leave error', e);
@@ -462,9 +495,8 @@
                         method: 'PATCH',
                         body: JSON.stringify(payload)
                     });
-                    showAlert(actionType === 'APPROVE' ? 'Đã phê duyệt đơn nghỉ phép!' : 'Đã từ chối đơn nghỉ phép!', 'success');
+                    showAlert(actionType === 'APPROVE' ? 'Đã phê duyệt đơn nghỉ!' : 'Đã từ chối đơn nghỉ!', 'success');
                     closeModal('decisionModal');
-                    loadLeaveBalance();
                     loadLeaveRequests();
                 } catch (e) {
                     console.error('Decision error', e);

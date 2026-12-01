@@ -1,15 +1,23 @@
 package com.kltn.school_hrm.module.leave.service.implement;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.kltn.school_hrm.module.academic.entity.AcademicYear;
+import com.kltn.school_hrm.module.academic.entity.Semester;
+import com.kltn.school_hrm.module.academic.repository.AcademicYearRepository;
+import com.kltn.school_hrm.module.academic.repository.SemesterRepository;
 import com.kltn.school_hrm.module.leave.dto.request.LeaveCreateRequest;
 import com.kltn.school_hrm.module.leave.dto.request.LeaveDecisionRequest;
 import com.kltn.school_hrm.module.approval.dto.response.ApprovalActionResponse;
@@ -22,9 +30,20 @@ import com.kltn.school_hrm.module.approval.entity.ApprovalRequestStep;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.leave.entity.LeaveApproval;
 import com.kltn.school_hrm.module.leave.entity.LeaveRequest;
+import com.kltn.school_hrm.module.scheduling.entity.TimetableEntry;
+import com.kltn.school_hrm.module.scheduling.repository.TimetableEntryRepository;
+import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
+import com.kltn.school_hrm.module.teaching.entity.TeachingLog;
+import com.kltn.school_hrm.module.teaching.repository.TeachingAssignmentRepository;
+import com.kltn.school_hrm.module.teaching.repository.TeachingLogRepository;
+import com.kltn.school_hrm.shared.enums.Enums.AcademicStatus;
 import com.kltn.school_hrm.shared.enums.Enums.ApprovalStatus;
 import com.kltn.school_hrm.shared.enums.Enums.EmployeeStatus;
+import com.kltn.school_hrm.shared.enums.Enums.LeaveCompensationType;
 import com.kltn.school_hrm.shared.enums.Enums.RequestStatus;
+import com.kltn.school_hrm.shared.enums.Enums.TeachingAssignmentStatus;
+import com.kltn.school_hrm.shared.enums.Enums.TeachingLogType;
+import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.module.approval.repository.ApprovalActionRepository;
 import com.kltn.school_hrm.module.approval.repository.ApprovalRequestRepository;
@@ -32,7 +51,6 @@ import com.kltn.school_hrm.module.approval.repository.ApprovalRequestStepReposit
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.module.leave.repository.LeaveRequestRepository;
 import com.kltn.school_hrm.module.leave.service.LeaveApprovalService;
-import com.kltn.school_hrm.module.leave.service.LeaveBalanceService;
 import com.kltn.school_hrm.module.leave.service.LeaveRequestService;
 import com.kltn.school_hrm.module.approval.service.ApprovalEngineService;
 import com.kltn.school_hrm.shared.utils.LeaveDayCalculator;
@@ -46,7 +64,11 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
     private final LeaveRequestRepository leaveRequestRepository;
     private final EmployeeRepository employeeRepository;
-    private final LeaveBalanceService leaveBalanceService;
+    private final AcademicYearRepository academicYearRepository;
+    private final SemesterRepository semesterRepository;
+    private final TeachingAssignmentRepository teachingAssignmentRepository;
+    private final TeachingLogRepository teachingLogRepository;
+    private final TimetableEntryRepository timetableEntryRepository;
     private final LeaveDayCalculator leaveDayCalculator;
     private final LeaveApprovalService leaveApprovalService;
     private final ApprovalEngineService approvalEngineService;
@@ -90,6 +112,9 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
             throw new BusinessException("Bạn đã có đơn nghỉ trùng lặp");
         }
 
+        // Kiểm tra ngày nghỉ có rơi hoàn toàn vào kỳ nghỉ hè không
+        validateNotInSummerBreak(request.getStartDate(), request.getEndDate());
+
         // Tính số ngày nghỉ
         BigDecimal leaveDays = leaveDayCalculator.calculate(request.getStartDate(), request.getEndDate());
 
@@ -97,11 +122,11 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
             throw new BusinessException("Cần phải nghỉ ít nhất 1 ngày làm việc");
         }
 
-        // Kiểm tra số ngày nghỉ và giữ chỗ quỹ phép
-        leaveBalanceService.reserve(employee, request.getStartDate().getYear(), leaveDays);
+        // Nghiệp vụ mới: Không có quỹ phép năm; bắt buộc phải có giáo viên dạy bù hoặc lịch dạy bù hôm khác
+        LeaveCompensationType compType = resolveAndValidateCompensation(employee, request);
 
         Employee substituteTeacher = null;
-        if (request.getSubstituteTeacherId() != null) {
+        if (compType == LeaveCompensationType.SUBSTITUTE) {
             substituteTeacher = employeeRepository.findById(request.getSubstituteTeacherId())
                     .orElseThrow(() -> new BusinessException("Không tìm thấy giáo viên dạy thay"));
         }
@@ -114,7 +139,10 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                 .endDate(request.getEndDate())
                 .totalDays(leaveDays)
                 .reason(request.getReason())
+                .compensationType(compType)
                 .substituteTeacher(substituteTeacher)
+                .makeupDate(compType == LeaveCompensationType.MAKEUP_OTHER_DAY ? request.getMakeupDate() : null)
+                .makeupNote(compType == LeaveCompensationType.MAKEUP_OTHER_DAY ? request.getMakeupNote() : null)
                 .status(RequestStatus.PENDING)
                 .build();
 
@@ -177,9 +205,9 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
             throw new BusinessException("Cần phải nghỉ ít nhất 1 ngày làm việc");
         }
 
-        // Điều chỉnh lại quỹ phép: hoàn trả pendingDays cũ và reserve pendingDays mới
-        leaveBalanceService.release(leaveRequest.getEmployee(), leaveRequest.getStartDate().getYear(), leaveRequest.getTotalDays());
-        leaveBalanceService.reserve(employee, request.getStartDate().getYear(), newLeaveDays);
+        // Kiểm tra không rơi hoàn toàn vào kỳ nghỉ hè & bắt buộc phương án dạy bù
+        validateNotInSummerBreak(request.getStartDate(), request.getEndDate());
+        LeaveCompensationType compType = resolveAndValidateCompensation(employee, request);
 
         leaveRequest.setEmployee(employee);
         leaveRequest.setLeaveType(request.getLeaveType());
@@ -187,13 +215,18 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         leaveRequest.setEndDate(request.getEndDate());
         leaveRequest.setTotalDays(newLeaveDays);
         leaveRequest.setReason(request.getReason());
+        leaveRequest.setCompensationType(compType);
 
-        if (request.getSubstituteTeacherId() != null) {
+        if (compType == LeaveCompensationType.SUBSTITUTE) {
             Employee substitute = employeeRepository.findById(request.getSubstituteTeacherId())
                     .orElseThrow(() -> new BusinessException("Không tìm thấy giáo viên dạy thay"));
             leaveRequest.setSubstituteTeacher(substitute);
+            leaveRequest.setMakeupDate(null);
+            leaveRequest.setMakeupNote(null);
         } else {
             leaveRequest.setSubstituteTeacher(null);
+            leaveRequest.setMakeupDate(request.getMakeupDate());
+            leaveRequest.setMakeupNote(request.getMakeupNote());
         }
 
         leaveRequest = leaveRequestRepository.save(leaveRequest);
@@ -248,12 +281,8 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         // 3. Xử lý nghiệp vụ khi đơn nghỉ được phê duyệt hoàn toàn
         if (result.isFullyApproved()) {
             leaveRequest.setStatus(RequestStatus.APPROVED);
-
-            leaveBalanceService.consume(
-                    leaveRequest.getEmployee(),
-                    leaveRequest.getStartDate().getYear(),
-                    leaveRequest.getTotalDays(),
-                    leaveRequest);
+            // Tự động ghi nhận nhật ký dạy thay (SUBSTITUTE) hoặc dạy bù (MAKEUP) dựa trên TKB đã import
+            recordCompensationTeachingLogs(leaveRequest);
         }
 
         leaveRequest = leaveRequestRepository.save(leaveRequest);
@@ -285,12 +314,8 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
             // Không làm gián đoạn luồng mới
         }
 
-        // 3. Xử lý nghiệp vụ hoàn trả ngày phép
+        // 3. Cập nhật trạng thái từ chối (không hoàn trả quỹ phép vì đã bỏ cơ chế quỹ phép)
         leaveRequest.setStatus(RequestStatus.REJECTED);
-        leaveBalanceService.release(
-                leaveRequest.getEmployee(),
-                leaveRequest.getStartDate().getYear(),
-                leaveRequest.getTotalDays());
 
         leaveRequest = leaveRequestRepository.save(leaveRequest);
         return mapToResponse(leaveRequest);
@@ -340,12 +365,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                     }
                 }
 
-                // 3. Giải phóng quỹ phép pending
-                leaveBalanceService.release(
-                        req.getEmployee(),
-                        req.getStartDate().getYear(),
-                        req.getTotalDays());
-
+                // 3. Lưu trạng thái quá hạn (không sử dụng quỹ phép)
                 overdueRequests.add(leaveRequestRepository.save(req));
             }
         }
@@ -353,6 +373,143 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         return overdueRequests.stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
+    }
+
+    private void validateNotInSummerBreak(LocalDate startDate, LocalDate endDate) {
+        Optional<AcademicYear> activeYearOpt = academicYearRepository.findFirstByStatus(AcademicStatus.ACTIVE);
+        if (activeYearOpt.isPresent()) {
+            AcademicYear year = activeYearOpt.get();
+            LocalDate summerStart = year.getEffectiveSummerBreakStart();
+            LocalDate summerEnd = year.getEffectiveSummerBreakEnd();
+            if (!startDate.isBefore(summerStart) && !endDate.isAfter(summerEnd)) {
+                throw new BusinessException(String.format(
+                        "Khoảng thời gian %s - %s nằm trong kỳ nghỉ hè (%s đến %s) của năm học %s, giáo viên không cần tạo đơn xin nghỉ dạy.",
+                        startDate, endDate, summerStart, summerEnd, year.getName()));
+            }
+        }
+    }
+
+    private LeaveCompensationType resolveAndValidateCompensation(Employee employee, LeaveCreateRequest request) {
+        LeaveCompensationType compType = request.getCompensationType();
+        if (compType == null) {
+            if (request.getSubstituteTeacherId() != null) {
+                compType = LeaveCompensationType.SUBSTITUTE;
+            } else if (request.getMakeupDate() != null) {
+                compType = LeaveCompensationType.MAKEUP_OTHER_DAY;
+            } else {
+                throw new BusinessException(
+                        "Hệ thống không có quỹ nghỉ phép: khi nghỉ bắt buộc phải chọn phương án có giáo viên dạy thay (SUBSTITUTE) hoặc dạy bù hôm khác (MAKEUP_OTHER_DAY).");
+            }
+        }
+
+        if (compType == LeaveCompensationType.SUBSTITUTE) {
+            if (request.getSubstituteTeacherId() == null) {
+                throw new BusinessException("Vui lòng chọn giáo viên dạy thay / dạy bù.");
+            }
+            if (request.getSubstituteTeacherId().equals(employee.getId())) {
+                throw new BusinessException("Giáo viên dạy thay không được trùng với người xin nghỉ.");
+            }
+            Employee sub = employeeRepository.findById(request.getSubstituteTeacherId())
+                    .orElseThrow(() -> new BusinessException("Không tìm thấy giáo viên dạy thay."));
+            if (sub.getStatus() != EmployeeStatus.WORKING) {
+                throw new BusinessException("Giáo viên dạy thay hiện không ở trạng thái đang làm việc.");
+            }
+        } else if (compType == LeaveCompensationType.MAKEUP_OTHER_DAY) {
+            if (request.getMakeupDate() == null) {
+                throw new BusinessException("Vui lòng chọn ngày dạy bù khi chọn phương án dạy bù hôm khác.");
+            }
+            if (!request.getMakeupDate().isBefore(request.getStartDate())
+                    && !request.getMakeupDate().isAfter(request.getEndDate())) {
+                throw new BusinessException("Ngày dạy bù phải nằm ngoài khoảng thời gian xin nghỉ.");
+            }
+            Optional<AcademicYear> activeYearOpt = academicYearRepository.findFirstByStatus(AcademicStatus.ACTIVE);
+            if (activeYearOpt.isPresent()) {
+                AcademicYear year = activeYearOpt.get();
+                if (!request.getMakeupDate().isBefore(year.getEffectiveSummerBreakStart())
+                        && !request.getMakeupDate().isAfter(year.getEffectiveSummerBreakEnd())) {
+                    throw new BusinessException("Ngày dạy bù không được nằm trong kỳ nghỉ hè của nhà trường.");
+                }
+            }
+        }
+        return compType;
+    }
+
+    /**
+     * Khi đơn nghỉ được duyệt: dựa vào TKB đã import (TimetableEntry) để tạo TeachingLog
+     * cho giáo viên dạy thay (SUBSTITUTE -> được thưởng dạy thêm) hoặc giáo viên tự dạy bù (MAKEUP).
+     */
+    private void recordCompensationTeachingLogs(LeaveRequest leaveRequest) {
+        if (leaveRequest.getCompensationType() == null) {
+            return;
+        }
+        Employee requestingTeacher = leaveRequest.getEmployee();
+        List<TeachingAssignment> assignments = teachingAssignmentRepository
+                .findByTeacherIdAndStatus(requestingTeacher.getId(), TeachingAssignmentStatus.ACTIVE);
+        if (assignments.isEmpty()) {
+            return;
+        }
+
+        // Tìm học kỳ tương ứng với ngày bắt đầu nghỉ
+        List<Semester> semesters = semesterRepository.findAll();
+        Semester matchedSemester = semesters.stream()
+                .filter(s -> !leaveRequest.getStartDate().isBefore(s.getStartDate())
+                        && !leaveRequest.getStartDate().isAfter(s.getEndDate()))
+                .findFirst()
+                .orElse(semesters.isEmpty() ? null : semesters.get(0));
+
+        // Đếm số tiết theo từng phân công trong khoảng ngày nghỉ từ TKB đã import
+        Map<TeachingAssignment, Integer> periodsByAssignment = new HashMap<>();
+        if (matchedSemester != null) {
+            List<TimetableEntry> semesterEntries = timetableEntryRepository
+                    .findEntriesBySemesterAndStatus(matchedSemester.getId(), TimetableStatus.PUBLISHED);
+            if (semesterEntries.isEmpty()) {
+                semesterEntries = timetableEntryRepository
+                        .findEntriesBySemesterAndStatus(matchedSemester.getId(), null);
+            }
+
+            List<TimetableEntry> teacherEntries = semesterEntries.stream()
+                    .filter(te -> te.getTeachingAssignment() != null
+                            && te.getTeachingAssignment().getTeacher() != null
+                            && te.getTeachingAssignment().getTeacher().getId().equals(requestingTeacher.getId()))
+                    .collect(Collectors.toList());
+
+            for (LocalDate d = leaveRequest.getStartDate(); !d.isAfter(leaveRequest.getEndDate()); d = d.plusDays(1)) {
+                int dow = d.getDayOfWeek().getValue(); // 1=Mon .. 7=Sun
+                for (TimetableEntry te : teacherEntries) {
+                    if (te.getDayOfWeek() != null && te.getDayOfWeek().equals(dow)) {
+                        periodsByAssignment.merge(te.getTeachingAssignment(), 1, Integer::sum);
+                    }
+                }
+            }
+        }
+
+        // Fallback nếu chưa có tiết TKB cụ thể trong ngày nghỉ: ghi nhận theo số ngày nghỉ trên phân công chính
+        if (periodsByAssignment.isEmpty()) {
+            int fallbackPeriods = Math.max(1, leaveRequest.getTotalDays() != null
+                    ? leaveRequest.getTotalDays().intValue() * 2 : 2);
+            periodsByAssignment.put(assignments.get(0), fallbackPeriods);
+        }
+
+        boolean isSubstitute = leaveRequest.getCompensationType() == LeaveCompensationType.SUBSTITUTE
+                && leaveRequest.getSubstituteTeacher() != null;
+
+        Employee actualTeacher = isSubstitute ? leaveRequest.getSubstituteTeacher() : requestingTeacher;
+        LocalDate logDate = isSubstitute
+                ? leaveRequest.getStartDate()
+                : (leaveRequest.getMakeupDate() != null ? leaveRequest.getMakeupDate() : leaveRequest.getEndDate().plusDays(1));
+        TeachingLogType logType = isSubstitute ? TeachingLogType.SUBSTITUTE : TeachingLogType.MAKEUP;
+
+        for (Map.Entry<TeachingAssignment, Integer> entry : periodsByAssignment.entrySet()) {
+            TeachingLog log = TeachingLog.builder()
+                    .assignment(entry.getKey())
+                    .actualTeacher(actualTeacher)
+                    .teachingDate(logDate)
+                    .periodsTaught(entry.getValue())
+                    .type(logType)
+                    .status(RequestStatus.APPROVED)
+                    .build();
+            teachingLogRepository.save(log);
+        }
     }
 
     private boolean isOverdue(LeaveRequest req, LocalDateTime now) {
@@ -449,14 +606,22 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         return LeaveResponse.builder()
                 .id(leaveRequest.getId())
                 .employeeId(leaveRequest.getEmployee().getId())
+                .employeeName(leaveRequest.getEmployee().getFullName())
+                .employeeCode(leaveRequest.getEmployee().getEmployeeCode())
                 .leaveType(leaveRequest.getLeaveType())
                 .startDate(leaveRequest.getStartDate())
                 .endDate(leaveRequest.getEndDate())
                 .totalDays(leaveRequest.getTotalDays())
                 .reason(leaveRequest.getReason())
+                .compensationType(leaveRequest.getCompensationType())
                 .substituteTeacherId(
                         leaveRequest.getSubstituteTeacher() != null ? leaveRequest.getSubstituteTeacher().getId()
                                 : null)
+                .substituteTeacherName(
+                        leaveRequest.getSubstituteTeacher() != null ? leaveRequest.getSubstituteTeacher().getFullName()
+                                : null)
+                .makeupDate(leaveRequest.getMakeupDate())
+                .makeupNote(leaveRequest.getMakeupNote())
                 .approverId(approverIds)
                 .status(leaveRequest.getStatus())
                 .currentLevel(approvalMeta[0])

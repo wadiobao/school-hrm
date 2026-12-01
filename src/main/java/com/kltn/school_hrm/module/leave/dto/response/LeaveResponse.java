@@ -3,6 +3,7 @@ package com.kltn.school_hrm.module.leave.dto.response;
 import java.time.LocalDate;
 import java.util.List;
 
+import com.kltn.school_hrm.shared.enums.Enums.LeaveCompensationType;
 import com.kltn.school_hrm.shared.enums.Enums.RequestStatus;
 import com.kltn.school_hrm.shared.enums.Enums.LeaveType;
 
@@ -21,12 +22,18 @@ import com.kltn.school_hrm.module.approval.dto.response.ApprovalStepResponse;
 public class LeaveResponse {
     private Long id;
     private Long employeeId;
+    private String employeeName;
+    private String employeeCode;
     private LeaveType leaveType;
     private LocalDate startDate;
     private LocalDate endDate;
     private java.math.BigDecimal totalDays;
     private String reason;
+    private LeaveCompensationType compensationType;
     private Long substituteTeacherId;
+    private String substituteTeacherName;
+    private LocalDate makeupDate;
+    private String makeupNote;
     private List<Long> approverId;
     private RequestStatus status;
     private Integer currentLevel;

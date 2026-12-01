@@ -38,8 +38,32 @@ public class AcademicYear extends BaseEntity {
     @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
 
+    /** Ngày bắt đầu kỳ nghỉ hè của năm học (mặc định 01/06 nếu chưa cấu hình) */
+    @Column(name = "summer_break_start")
+    private LocalDate summerBreakStart;
+
+    /** Ngày kết thúc kỳ nghỉ hè của năm học (mặc định 31/08 nếu chưa cấu hình) */
+    @Column(name = "summer_break_end")
+    private LocalDate summerBreakEnd;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", length = 20, nullable = false)
     private AcademicStatus status;
+
+    public LocalDate getEffectiveSummerBreakStart() {
+        if (summerBreakStart != null) {
+            return summerBreakStart;
+        }
+        int year = endDate != null ? endDate.getYear() : LocalDate.now().getYear();
+        return LocalDate.of(year, 6, 1);
+    }
+
+    public LocalDate getEffectiveSummerBreakEnd() {
+        if (summerBreakEnd != null) {
+            return summerBreakEnd;
+        }
+        int year = endDate != null ? endDate.getYear() : LocalDate.now().getYear();
+        return LocalDate.of(year, 8, 31);
+    }
 }
 

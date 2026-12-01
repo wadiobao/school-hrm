@@ -99,8 +99,8 @@
                                 <button class="btn btn-outline-success btn-sm" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openCreateTimetableModal()" title="Tạo thời khóa biểu thủ công cho lớp này">
                                     <i class="bi bi-plus-lg me-1"></i> Tạo TKB
                                 </button>
-                                <button class="btn btn-warning btn-sm text-dark fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openAutoScheduleModal()" title="Tự động phân bổ giáo viên và xếp lịch cho tất cả các lớp trong học kỳ">
-                                    <i class="bi bi-magic me-1"></i> Tự động xếp
+                                <button class="btn btn-success btn-sm fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openImportTimetableModal()" title="Import Thời khóa biểu & Phân công giảng dạy từ file Excel / CSV">
+                                    <i class="bi bi-file-earmark-spreadsheet me-1"></i> Import Excel/CSV
                                 </button>
                             </div>
                         </div>
@@ -233,8 +233,8 @@
                             <i class="bi bi-table me-2 text-primary"></i>Lịch giảng dạy theo Giáo viên
                         </h6>
                         <div class="d-flex gap-2">
-                            <button class="btn btn-warning btn-sm text-dark fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openAutoScheduleModal()">
-                                <i class="bi bi-magic me-1"></i> Tự động phân bổ GV & Xếp TKB Học kỳ
+                            <button class="btn btn-success btn-sm fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openImportTimetableModal()">
+                                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Import TKB từ Excel / CSV
                             </button>
                             <button class="btn btn-outline-secondary btn-sm" onclick="window.print()">
                                 <i class="bi bi-printer me-1"></i> In lịch
@@ -1048,190 +1048,81 @@
         </div>
 
         <!-- ================================================================= -->
-        <!-- MODAL: TỰ ĐỘNG PHÂN BỔ GIÁO VIÊN & XẾP THỜI KHÓA BIỂU TOÀN TRƯỜNG -->
+        <!-- MODAL: IMPORT THỜI KHÓA BIỂU & PHÂN CÔNG TỪ EXCEL / CSV           -->
         <!-- ================================================================= -->
-        <div class="modal fade" id="modalAutoSchedule" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal fade" id="modalImportTimetable" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
                 <div class="modal-content border-0 shadow-lg">
-                    <div class="modal-header bg-primary text-white">
+                    <div class="modal-header bg-success text-white">
                         <div>
                             <h5 class="modal-title fw-bold mb-0">
-                                <i class="bi bi-magic me-2"></i>Tự động Phân bổ Giáo viên & Xếp Thời khóa biểu Toàn trường
+                                <i class="bi bi-file-earmark-spreadsheet me-2"></i>Import Thời khóa biểu từ Excel / CSV
                             </h5>
                             <div class="small text-white-50">
-                                Thuật toán 2 pha: (1) Quy đổi tỉ lệ môn học Hamilton & Phân công GV cân bằng tải $\rightarrow$ (2) Xếp lịch CSP + MRV Heuristic + Kempe Swap Repair
+                                Tự động đọc lịch giảng dạy từ file ngoài (.xlsx, .xls, .csv), đồng bộ Phân công GV (làm căn cứ tính thưởng dạy thêm) và kiểm tra xung đột.
                             </div>
                         </div>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
-                        <div class="row g-3">
-                            <!-- Cột trái: Cấu hình Thời gian, Ngày học & Tùy chọn Thuật toán -->
-                            <div class="col-lg-5">
-                                <div class="card border shadow-sm mb-3">
-                                    <div class="card-header bg-light py-2 fw-bold small text-uppercase text-primary">
-                                        <i class="bi bi-calendar-range me-1"></i> 1. Phạm vi Học kỳ & Khung ngày học
-                                    </div>
-                                    <div class="card-body">
-                                        <div class="row g-2 mb-3">
-                                            <div class="col-6">
-                                                <label class="form-label small fw-semibold mb-1">Năm học *</label>
-                                                <select id="auto-sch-year" class="form-select form-select-sm" onchange="onAutoScheduleYearChanged()">
-                                                </select>
-                                            </div>
-                                            <div class="col-6">
-                                                <label class="form-label small fw-semibold mb-1">Học kỳ *</label>
-                                                <select id="auto-sch-semester" class="form-select form-select-sm">
-                                                </select>
-                                            </div>
-                                        </div>
-
-                                        <div class="mb-3">
-                                            <label class="form-label small fw-semibold mb-1 d-block">Các ngày học trong tuần *</label>
-                                            <div class="d-flex flex-wrap gap-2" id="auto-sch-days-group">
-                                                <div class="form-check form-check-inline m-0">
-                                                    <input class="form-check-input auto-day-cb" type="checkbox" value="1" id="auto-day-1" checked onchange="recalculateHamiltonPreview()">
-                                                    <label class="form-check-label small" for="auto-day-1">Thứ 2</label>
-                                                </div>
-                                                <div class="form-check form-check-inline m-0">
-                                                    <input class="form-check-input auto-day-cb" type="checkbox" value="2" id="auto-day-2" checked onchange="recalculateHamiltonPreview()">
-                                                    <label class="form-check-label small" for="auto-day-2">Thứ 3</label>
-                                                </div>
-                                                <div class="form-check form-check-inline m-0">
-                                                    <input class="form-check-input auto-day-cb" type="checkbox" value="3" id="auto-day-3" checked onchange="recalculateHamiltonPreview()">
-                                                    <label class="form-check-label small" for="auto-day-3">Thứ 4</label>
-                                                </div>
-                                                <div class="form-check form-check-inline m-0">
-                                                    <input class="form-check-input auto-day-cb" type="checkbox" value="4" id="auto-day-4" checked onchange="recalculateHamiltonPreview()">
-                                                    <label class="form-check-label small" for="auto-day-4">Thứ 5</label>
-                                                </div>
-                                                <div class="form-check form-check-inline m-0">
-                                                    <input class="form-check-input auto-day-cb" type="checkbox" value="5" id="auto-day-5" checked onchange="recalculateHamiltonPreview()">
-                                                    <label class="form-check-label small" for="auto-day-5">Thứ 6</label>
-                                                </div>
-                                                <div class="form-check form-check-inline m-0">
-                                                    <input class="form-check-input auto-day-cb" type="checkbox" value="6" id="auto-day-6" checked onchange="recalculateHamiltonPreview()">
-                                                    <label class="form-check-label small" for="auto-day-6">Thứ 7</label>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div class="row g-2 mb-3">
-                                            <div class="col-6">
-                                                <label class="form-label small fw-semibold mb-1">Buổi học chính</label>
-                                                <select id="auto-sch-session" class="form-select form-select-sm" onchange="onAutoScheduleSessionChanged()">
-                                                    <option value="MORNING" selected>1 Buổi sáng (Tối đa 5 tiết/buổi)</option>
-                                                    <option value="AFTERNOON">1 Buổi chiều (Tối đa 4-5 tiết/buổi)</option>
-                                                    <option value="BOTH">2 Buổi/ngày (Tối đa 7 tiết/ngày)</option>
-                                                </select>
-                                            </div>
-                                            <div class="col-6">
-                                                <label class="form-label small fw-semibold mb-1">Số tiết tối đa / ngày</label>
-                                                <input type="number" id="auto-sch-max-per-day" class="form-control form-control-sm" value="5" min="1" max="9" onchange="recalculateHamiltonPreview()">
-                                            </div>
-                                        </div>
-
-                                        <div class="row g-2">
-                                            <div class="col-6">
-                                                <label class="form-label small fw-semibold mb-1">Tổng số tiết / tuần / lớp</label>
-                                                <input type="number" id="auto-sch-target-weekly" class="form-control form-control-sm fw-bold text-primary" value="25" min="5" max="42" oninput="recalculateHamiltonPreview()">
-                                            </div>
-                                            <div class="col-6">
-                                                <label class="form-label small fw-semibold mb-1">Tối đa cùng 1 môn / ngày</label>
-                                                <input type="number" id="auto-sch-max-subj-day" class="form-control form-control-sm" value="2" min="1" max="4">
-                                            </div>
-                                        </div>
-                                        <div class="mt-2 small text-muted" id="auto-sch-capacity-hint">
-                                            Quỹ tiết khả dụng: <strong>30 tiết/tuần</strong> (6 ngày × 5 tiết/ngày)
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="card border shadow-sm">
-                                    <div class="card-header bg-light py-2 fw-bold small text-uppercase text-primary">
-                                        <i class="bi bi-sliders me-1"></i> 2. Tùy chọn Phân công (TT 05/2025 & TT 21/2025)
-                                    </div>
-                                    <div class="card-body">
-                                        <div class="form-check form-switch mb-2">
-                                            <input class="form-check-input" type="checkbox" id="auto-sch-assign-teachers" checked>
-                                            <label class="form-check-label small fw-semibold" for="auto-sch-assign-teachers">
-                                                Tự động phân công GV theo $ĐM_{\text{thực}} = 19 - T_{\text{giảm trừ}}$ (GVCN -4t, Tổ trưởng -3t, Trần 200t/năm)
-                                            </label>
-                                        </div>
-                                        <div class="form-check form-switch mb-2">
-                                            <input class="form-check-input" type="checkbox" id="auto-sch-overwrite" checked>
-                                            <label class="form-check-label small fw-semibold" for="auto-sch-overwrite">
-                                                Ghi đè và tái lập lịch đồng bộ cho tất cả các lớp trong học kỳ
-                                            </label>
-                                        </div>
-                                        <div class="form-check form-switch">
-                                            <input class="form-check-input" type="checkbox" id="auto-sch-publish" checked>
-                                            <label class="form-check-label small fw-semibold" for="auto-sch-publish">
-                                                Tự động Kiểm tra xung đột & Công bố chính thức (PUBLISHED)
-                                            </label>
-                                        </div>
-                                    </div>
+                        <div class="alert alert-light border small mb-3">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <strong class="text-primary"><i class="bi bi-info-circle me-1"></i> Cấu trúc cột chuẩn (6 cột):</strong>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-outline-success btn-sm py-0" onclick="downloadTimetableTemplate('xlsx')">
+                                        <i class="bi bi-download me-1"></i> Tải mẫu Excel (.xlsx)
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary btn-sm py-0" onclick="downloadTimetableTemplate('csv')">
+                                        <i class="bi bi-filetype-csv me-1"></i> Tải mẫu CSV (.csv)
+                                    </button>
                                 </div>
                             </div>
+                            <code class="d-block bg-white p-2 rounded border text-dark">
+                                className | dayOfWeek (2-7) | periodNumber (1-9) | subjectCode | teacherCode | classroomCode (tùy chọn)
+                            </code>
+                        </div>
 
-                            <!-- Cột phải: Cấu hình Tỉ lệ / Trọng số các môn học -->
-                            <div class="col-lg-7">
-                                <div class="card border shadow-sm h-100">
-                                    <div class="card-header bg-light py-2 d-flex flex-wrap justify-content-between align-items-center gap-1">
-                                        <span class="fw-bold small text-uppercase text-primary">
-                                            <i class="bi bi-pie-chart-fill me-1"></i> 3. Phân bổ tiết chuẩn GDPT 2018 (CV 4567/BGDĐT)
-                                        </span>
-                                        <div class="btn-group btn-group-sm">
-                                            <button type="button" class="btn btn-outline-primary btn-sm py-0" onclick="applySubjectRatioPreset('THCS_67_25')">
-                                                Khối 6-7 (25 tiết)
-                                            </button>
-                                            <button type="button" class="btn btn-outline-primary btn-sm py-0" onclick="applySubjectRatioPreset('THCS_89_26')">
-                                                Khối 8-9 (26 tiết)
-                                            </button>
-                                            <button type="button" class="btn btn-outline-secondary btn-sm py-0" onclick="applySubjectRatioPreset('THCS_FULL_29')">
-                                                Đủ Buổi 1 (29 tiết)
-                                            </button>
-                                        </div>
-                                    </div>
-                                    <div class="card-body p-0">
-                                        <div class="table-responsive">
-                                            <table class="table table-sm table-hover align-middle mb-0">
-                                                <thead class="table-light small">
-                                                    <tr>
-                                                        <th class="ps-3">Mã môn</th>
-                                                        <th>Tên môn học</th>
-                                                        <th style="width: 110px;" class="text-center">Tiết chuẩn / tuần</th>
-                                                        <th style="width: 85px;" class="text-center">Tỉ trọng (%)</th>
-                                                        <th style="width: 95px;" class="text-center">Tiết / năm (35t)</th>
-                                                        <th style="width: 105px;" class="text-center">Phân bổ tuần</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody id="auto-sch-subject-ratios-body">
-                                                </tbody>
-                                                <tfoot class="table-light fw-bold small">
-                                                    <tr>
-                                                        <td colspan="2" class="ps-3">TỔNG CỘNG (35 TUẦN THỰC HỌC)</td>
-                                                        <td class="text-center" id="auto-sch-total-weight">25.0</td>
-                                                        <td class="text-center">100%</td>
-                                                        <td class="text-center text-secondary" id="auto-sch-total-yearly">875 tiết</td>
-                                                        <td class="text-center text-primary fs-6" id="auto-sch-total-periods">25 tiết</td>
-                                                    </tr>
-                                                </tfoot>
-                                            </table>
-                                        </div>
-                                    </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Năm học *</label>
+                                <select id="import-tt-year" class="form-select form-select-sm" onchange="onImportYearChanged()"></select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Học kỳ áp dụng *</label>
+                                <select id="import-tt-semester" class="form-select form-select-sm"></select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold mb-1">Chọn file Thời khóa biểu (.xlsx, .xls, .csv) *</label>
+                            <input type="file" id="import-tt-file" class="form-control" accept=".xlsx,.xls,.csv">
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="import-tt-overwrite" checked>
+                                    <label class="form-check-label small fw-semibold" for="import-tt-overwrite">
+                                        Lưu trữ bản TKB cũ & tạo phiên bản mới
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="import-tt-publish" checked>
+                                    <label class="form-check-label small fw-semibold" for="import-tt-publish">
+                                        Tự động Công bố (PUBLISHED) sau khi import
+                                    </label>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Khu vực hiển thị Kết quả sau khi chạy thuật toán -->
-                        <div id="auto-sch-result-box" class="mt-4 d-none">
-                        </div>
+                        <div id="import-tt-result-box" class="d-none mt-3"></div>
                     </div>
                     <div class="modal-footer bg-light">
                         <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
-                        <button type="button" class="btn btn-primary btn-sm px-4 fw-bold" id="btn-run-auto-schedule" onclick="executeAutoSchedule()">
-                            <i class="bi bi-lightning-charge-fill me-1"></i> Chạy Tự động Phân bổ & Xếp lịch Toàn trường
+                        <button type="button" class="btn btn-success btn-sm px-4 fw-bold" id="btn-run-import-tt" onclick="executeTimetableImport()">
+                            <i class="bi bi-cloud-upload-fill me-1"></i> Bắt đầu Import Thời khóa biểu
                         </button>
                     </div>
                 </div>
@@ -2652,6 +2543,136 @@
                 'IT': 1.0,
                 'TECH': 1.0
             };
+
+            // =========================================================================
+            // IMPORT THỜI KHÓA BIỂU TỪ EXCEL / CSV
+            // =========================================================================
+            async function openImportTimetableModal() {
+                populateSelect('import-tt-year', cachedYears, 'id', (y) => `${y.name}`);
+                const currentYearId = document.getElementById('teacher-sch-filter-year')?.value
+                    || document.getElementById('filter-academic-year')?.value
+                    || (cachedYears[0] ? cachedYears[0].id : '');
+
+                if (currentYearId) {
+                    document.getElementById('import-tt-year').value = currentYearId;
+                    await onImportYearChanged();
+                }
+
+                const currentSemId = document.getElementById('teacher-sch-filter-semester')?.value
+                    || document.getElementById('filter-semester')?.value;
+                if (currentSemId) {
+                    document.getElementById('import-tt-semester').value = currentSemId;
+                }
+
+                document.getElementById('import-tt-file').value = '';
+                const resultBox = document.getElementById('import-tt-result-box');
+                resultBox.classList.add('d-none');
+                resultBox.innerHTML = '';
+                openModal('modalImportTimetable');
+            }
+
+            async function onImportYearChanged() {
+                const yearId = document.getElementById('import-tt-year').value;
+                if (!yearId) return;
+                try {
+                    const res = await fetchApi(`/api/v1/semesters?academicYearId=${yearId}`);
+                    const sems = res.data || [];
+                    populateSelect('import-tt-semester', sems, 'id', (s) => `${s.name}`);
+                    if (sems.length > 0) {
+                        document.getElementById('import-tt-semester').value = sems[0].id;
+                    }
+                } catch (e) {}
+            }
+
+            function downloadTimetableTemplate(format) {
+                window.location.href = `/api/v1/timetables/import/template?format=${encodeURIComponent(format)}`;
+            }
+
+            async function executeTimetableImport() {
+                const semesterId = document.getElementById('import-tt-semester').value;
+                const fileInput = document.getElementById('import-tt-file');
+                const file = fileInput.files && fileInput.files[0];
+                const overwrite = document.getElementById('import-tt-overwrite').checked;
+                const autoPublish = document.getElementById('import-tt-publish').checked;
+
+                if (!semesterId) {
+                    showAlert('Vui lòng chọn học kỳ áp dụng!', 'warning');
+                    return;
+                }
+                if (!file) {
+                    showAlert('Vui lòng chọn file Excel (.xlsx, .xls) hoặc CSV (.csv) để import!', 'warning');
+                    return;
+                }
+
+                const btn = document.getElementById('btn-run-import-tt');
+                const origHtml = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang xử lý file...';
+
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('semesterId', semesterId);
+                formData.append('overwrite', overwrite);
+                formData.append('autoPublish', autoPublish);
+
+                const resultBox = document.getElementById('import-tt-result-box');
+                resultBox.classList.add('d-none');
+
+                try {
+                    const token = localStorage.getItem('token');
+                    const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+                    const response = await fetch('/api/v1/timetables/import', {
+                        method: 'POST',
+                        headers,
+                        body: formData
+                    });
+                    const payload = await response.json();
+                    const data = payload.data;
+
+                    resultBox.classList.remove('d-none');
+                    if (response.ok && data && data.success) {
+                        let warningsHtml = '';
+                        if (data.warnings && data.warnings.length > 0) {
+                            warningsHtml = `<div class="mt-2 small text-warning-emphasis"><strong>Cảnh báo (${data.warnings.length}):</strong><ul class="mb-0 ps-3">${data.warnings.slice(0, 10).map(w => `<li>${w}</li>`).join('')}</ul></div>`;
+                        }
+                        resultBox.innerHTML = `
+                            <div class="alert alert-success border-0 shadow-sm mb-0">
+                                <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-1"></i> ${payload.message}</div>
+                                <div class="small">
+                                    Tổng dòng đọc: <strong>${data.totalRowsRead}</strong> |
+                                    Số lớp: <strong>${data.totalClassesImported}</strong> |
+                                    Số tiết đã lưu: <strong>${data.totalPeriodsImported}</strong> |
+                                    Phân công GV đồng bộ: <strong>${data.totalAssignmentsSynced}</strong>
+                                </div>
+                                ${warningsHtml}
+                            </div>
+                        `;
+                        showAlert(payload.message || 'Import Thời khóa biểu thành công!', 'success');
+                        loadTeacherScheduleData();
+                        if (typeof loadTimetableForSelectedClass === 'function') {
+                            loadTimetableForSelectedClass();
+                        }
+                    } else {
+                        const errList = (data && data.errors && data.errors.length > 0)
+                            ? data.errors
+                            : [payload.message || 'Import thất bại'];
+                        resultBox.innerHTML = `
+                            <div class="alert alert-danger border-0 shadow-sm mb-0">
+                                <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i> Phát hiện ${errList.length} lỗi trong file import (đã hoàn tác):</div>
+                                <ul class="small mb-0 ps-3" style="max-height: 220px; overflow-y: auto;">
+                                    ${errList.map(e => `<li>${e}</li>`).join('')}
+                                </ul>
+                            </div>
+                        `;
+                        showAlert('File import có lỗi dữ liệu. Vui lòng xem chi tiết bên dưới!', 'danger');
+                    }
+                } catch (e) {
+                    showAlert('Lỗi kết nối khi import file: ' + (e.message || ''), 'danger');
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            }
 
             function onAutoScheduleSessionChanged() {
                 const mode = document.getElementById('auto-sch-session')?.value || 'MORNING';

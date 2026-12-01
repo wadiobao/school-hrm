@@ -117,14 +117,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 
 		Employee savedEmployee = employeeRepository.save(employee);
 
-		// Tự động khởi tạo quỹ nghỉ phép năm cho nhân viên mới (chuẩn 12 ngày/năm)
-		int currentYear = savedEmployee.getJoinDate() != null ? savedEmployee.getJoinDate().getYear() : java.time.LocalDate.now().getYear();
-		try {
-			leaveBalanceService.initializeBalanceForEmployee(savedEmployee, currentYear, java.math.BigDecimal.valueOf(12));
-		} catch (Exception e) {
-			// Không làm fail quá trình tạo nhân viên nếu khởi tạo quỹ phép gặp exception
-		}
-
+		// Nghiệp vụ trường học mới: không khởi tạo quỹ phép năm (làm theo năm học, có kỳ nghỉ hè)
 		return mapToResponse(savedEmployee);
 	}
 

@@ -2,7 +2,9 @@ package com.kltn.school_hrm.module.scheduling.controller;
 
 import java.util.List;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.kltn.school_hrm.dto.common.ApiResponse;
 import com.kltn.school_hrm.module.scheduling.constraint.ValidationResult;
@@ -20,16 +23,17 @@ import com.kltn.school_hrm.module.scheduling.dto.request.AutoScheduleSettingRequ
 import com.kltn.school_hrm.module.scheduling.dto.request.TimetableRequest;
 import com.kltn.school_hrm.module.scheduling.dto.response.AutoScheduleResultResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TeacherTimetableResponse;
+import com.kltn.school_hrm.module.scheduling.dto.response.TimetableImportResultResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableMatrixResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableResponse;
-import com.kltn.school_hrm.module.scheduling.service.AutoScheduleEngineService;
+import com.kltn.school_hrm.module.scheduling.service.TimetableImportService;
 import com.kltn.school_hrm.module.scheduling.service.TimetableService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Controller quản lý vòng đời và công bố thời khóa biểu.
+ * Controller quản lý vòng đời, import Excel/CSV và công bố thời khóa biểu.
  */
 @RestController
 @RequestMapping("/api/v1/timetables")
@@ -37,16 +41,62 @@ import lombok.RequiredArgsConstructor;
 public class TimetableController {
 
     private final TimetableService timetableService;
-    private final AutoScheduleEngineService autoScheduleEngineService;
+    private final TimetableImportService timetableImportService;
 
+    /**
+     * Đã vô hiệu hóa chức năng tự động phân bổ TKB theo yêu cầu nghiệp vụ mới (req.md).
+     * Chuyển sang sử dụng API Import Excel / CSV: POST /api/v1/timetables/import
+     */
     @PostMapping("/auto-generate")
     @PreAuthorize("@schedulingSecurity.canManageSchedule()")
     public ResponseEntity<ApiResponse<AutoScheduleResultResponse>> autoGenerate(
-            @Valid @RequestBody AutoScheduleSettingRequest request) {
-        AutoScheduleResultResponse result = autoScheduleEngineService.generateSemesterSchedule(request);
+            @RequestBody(required = false) AutoScheduleSettingRequest request) {
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(ApiResponse.error(410,
+                        "Chức năng tự động phân bổ thời khóa biểu đã được vô hiệu hóa. Vui lòng sử dụng chức năng Import Thời khóa biểu từ file Excel (.xlsx/.xls) hoặc CSV (.csv)."));
+    }
+
+    /**
+     * Import Thời khóa biểu từ file Excel (.xlsx, .xls) hoặc CSV (.csv) và tự động đồng bộ phân công giảng dạy.
+     */
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@schedulingSecurity.canManageSchedule()")
+    public ResponseEntity<ApiResponse<TimetableImportResultResponse>> importTimetable(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("semesterId") Long semesterId,
+            @RequestParam(defaultValue = "true") boolean overwrite,
+            @RequestParam(defaultValue = "true") boolean autoPublish) {
+        TimetableImportResultResponse result = timetableImportService.importTimetable(
+                file, semesterId, overwrite, autoPublish);
+        if (!result.isSuccess()) {
+            return ResponseEntity.badRequest().body(ApiResponse.<TimetableImportResultResponse>builder()
+                    .status(400)
+                    .message("File import có " + result.getErrors().size() + " lỗi dữ liệu. Vui lòng kiểm tra chi tiết.")
+                    .data(result)
+                    .build());
+        }
         return ResponseEntity.ok(ApiResponse.success(result,
-                String.format("Đã tự động phân công giáo viên và xếp thời khóa biểu cho %d lớp (%d tiết) trong %d ms",
-                        result.getTotalClassesScheduled(), result.getTotalPeriodsScheduled(), result.getExecutionTimeMs())));
+                String.format("Import thành công %d tiết cho %d lớp (đồng bộ %d phân công giảng dạy) trong %d ms",
+                        result.getTotalPeriodsImported(), result.getTotalClassesImported(),
+                        result.getTotalAssignmentsSynced(), result.getExecutionTimeMs())));
+    }
+
+    /**
+     * Tải file mẫu Excel (.xlsx) hoặc CSV (.csv) để nhập dữ liệu Thời khóa biểu.
+     */
+    @GetMapping("/import/template")
+    public ResponseEntity<byte[]> downloadImportTemplate(
+            @RequestParam(defaultValue = "xlsx") String format) {
+        boolean isCsv = "csv".equalsIgnoreCase(format);
+        byte[] content = timetableImportService.generateTemplate(isCsv ? "csv" : "xlsx");
+        String filename = isCsv ? "timetable_import_template.csv" : "timetable_import_template.xlsx";
+        MediaType mediaType = isCsv
+                ? MediaType.parseMediaType("text/csv; charset=UTF-8")
+                : MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(mediaType)
+                .body(content);
     }
 
     @PostMapping

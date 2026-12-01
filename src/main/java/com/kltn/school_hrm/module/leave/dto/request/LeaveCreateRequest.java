@@ -2,6 +2,7 @@ package com.kltn.school_hrm.module.leave.dto.request;
 
 import java.time.LocalDate;
 
+import com.kltn.school_hrm.shared.enums.Enums.LeaveCompensationType;
 import com.kltn.school_hrm.shared.enums.Enums.LeaveType;
 
 import jakarta.validation.constraints.NotNull;
@@ -29,5 +30,11 @@ public class LeaveCreateRequest {
 
     private String reason;
 
+    private LeaveCompensationType compensationType;
+
     private Long substituteTeacherId;
+
+    private LocalDate makeupDate;
+
+    private String makeupNote;
 }

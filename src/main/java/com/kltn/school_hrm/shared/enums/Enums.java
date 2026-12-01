@@ -218,14 +218,28 @@ public class Enums {
 
 	@Getter
 	public enum LeaveType {
-		ANNUAL("Nghỉ phép năm"),
+		ANNUAL("Nghỉ việc riêng"),
 		SICK("Nghỉ ốm"),
 		MATERNITY("Nghỉ thai sản"),
-		UNPAID("Nghỉ không lương");
+		UNPAID("Nghỉ không lương"),
+		PERSONAL("Nghỉ việc riêng / Công tác"),
+		EMERGENCY("Nghỉ đột xuất");
 
 		private final String label;
 
 		LeaveType(String label) {
+			this.label = label;
+		}
+	}
+
+	@Getter
+	public enum LeaveCompensationType {
+		SUBSTITUTE("Có giáo viên dạy thay / dạy bù"),
+		MAKEUP_OTHER_DAY("Giáo viên tự dạy bù hôm khác");
+
+		private final String label;
+
+		LeaveCompensationType(String label) {
 			this.label = label;
 		}
 	}

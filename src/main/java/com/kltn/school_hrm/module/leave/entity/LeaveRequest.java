@@ -7,6 +7,7 @@ import java.util.List;
 import com.kltn.school_hrm.shared.entity.base.BaseEntity;
 import com.kltn.school_hrm.module.core.entity.User;
 import com.kltn.school_hrm.module.employee.entity.Employee;
+import com.kltn.school_hrm.shared.enums.Enums.LeaveCompensationType;
 import com.kltn.school_hrm.shared.enums.Enums.RequestStatus;
 import com.kltn.school_hrm.shared.enums.Enums.LeaveType;
 
@@ -62,6 +63,19 @@ public class LeaveRequest extends BaseEntity {
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "substitute_teacher_id")
 	private Employee substituteTeacher;
+
+	/** Phương án bù tiết bắt buộc: Có giáo viên dạy thay (SUBSTITUTE) hoặc Dạy bù hôm khác (MAKEUP_OTHER_DAY) */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "compensation_type", length = 30)
+	private LeaveCompensationType compensationType;
+
+	/** Ngày dạy bù (bắt buộc khi chọn MAKEUP_OTHER_DAY) */
+	@Column(name = "makeup_date")
+	private LocalDate makeupDate;
+
+	/** Ghi chú tiết/lớp dạy bù (ví dụ: Dạy bù Tiết 3-4 lớp 6A1) */
+	@Column(name = "makeup_note", length = 255)
+	private String makeupNote;
 
 	@OneToMany(mappedBy = "leaveRequest", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = false)
 	private List<LeaveApproval> approvals;

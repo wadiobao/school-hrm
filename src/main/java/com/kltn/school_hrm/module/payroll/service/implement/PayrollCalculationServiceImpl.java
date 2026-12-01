@@ -10,12 +10,13 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.kltn.school_hrm.module.academic.entity.Semester;
+import com.kltn.school_hrm.module.academic.repository.SemesterRepository;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRepository;
 import com.kltn.school_hrm.module.employee.entity.Contract;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.employee.repository.ContractRepository;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
-import com.kltn.school_hrm.module.leave.entity.LeaveRequest;
 import com.kltn.school_hrm.module.leave.repository.LeaveRequestRepository;
 import com.kltn.school_hrm.module.payroll.dto.response.PayrollResponse;
 import com.kltn.school_hrm.module.payroll.entity.Payroll;
@@ -25,41 +26,43 @@ import com.kltn.school_hrm.module.payroll.repository.PayrollItemRepository;
 import com.kltn.school_hrm.module.payroll.repository.PayrollPeriodRepository;
 import com.kltn.school_hrm.module.payroll.repository.PayrollRepository;
 import com.kltn.school_hrm.module.payroll.service.PayrollCalculationService;
-import com.kltn.school_hrm.shared.enums.Enums.AttendanceStatus;
+import com.kltn.school_hrm.module.scheduling.entity.TimetableEntry;
+import com.kltn.school_hrm.module.scheduling.repository.TimetableEntryRepository;
+import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
+import com.kltn.school_hrm.module.teaching.entity.TeachingLog;
+import com.kltn.school_hrm.module.teaching.repository.TeachingAssignmentRepository;
+import com.kltn.school_hrm.module.teaching.repository.TeachingLogRepository;
 import com.kltn.school_hrm.shared.enums.Enums.EmployeeStatus;
-import com.kltn.school_hrm.shared.enums.Enums.LeaveType;
 import com.kltn.school_hrm.shared.enums.Enums.PayrollItemType;
 import com.kltn.school_hrm.shared.enums.Enums.PayrollPeriodStatus;
 import com.kltn.school_hrm.shared.enums.Enums.PayrollStatus;
+import com.kltn.school_hrm.shared.enums.Enums.RequestStatus;
+import com.kltn.school_hrm.shared.enums.Enums.TeachingAssignmentStatus;
+import com.kltn.school_hrm.shared.enums.Enums.TeachingLogType;
+import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Triển khai tính lương tự động.
- *
- * <p>Luồng tính toán cho mỗi nhân viên:
+ * Triển khai tính lương tự động theo nghiệp vụ trường học (req.md):
  * <ol>
- *   <li>Lấy hợp đồng ACTIVE có hiệu lực trong kỳ → gross salary hợp đồng</li>
- *   <li>Đếm ngày công hợp lệ (PRESENT / LATE / EARLY_LEAVE) trong khoảng ngày kỳ</li>
- *   <li>Tính ngày nghỉ không hưởng lương APPROVED → trừ khỏi ngày công</li>
- *   <li>Tính lương theo công = contractSalary / standardDays × paidDays</li>
- *   <li>Cộng phụ cấp hợp đồng (housing, flight, relocation)</li>
- *   <li>Tính bảo hiểm 10.5% và thuế TNCN đơn giản hoá (8%)</li>
- *   <li>Net = Gross - khấu trừ</li>
- *   <li>Lưu Payroll + PayrollItems</li>
+ *   <li>Lương cơ bản là LƯƠNG CỨNG mặc định 100% theo hợp đồng ACTIVE (không khấu trừ theo số ngày chấm công).</li>
+ *   <li>Phân công giảng dạy gốc được lấy từ Thời khóa biểu đã Import (TimetableEntry / TeachingAssignment).</li>
+ *   <li>Nếu giáo viên dạy nhiều hơn phân công TKB (dạy thay SUBSTITUTE, dạy tăng tiết OVERTIME, hoặc tổng tiết dạy vượt phân công kỳ)
+ *       sẽ được cộng khoản Thưởng dạy thêm (OVERTIME) vào Gross và Thu nhập chịu thuế.</li>
+ *   <li>Cộng phụ cấp hợp đồng, tính bảo hiểm và thuế TNCN lũy tiến.</li>
  * </ol>
- * </p>
- *
- * <p><b>Lưu ý:</b> Tỷ lệ thuế/bảo hiểm được đọc từ constant.
- * TODO: chuyển sang PolicyService khi có requirement cụ thể.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(rollbackFor = Exception.class)
 public class PayrollCalculationServiceImpl implements PayrollCalculationService {
+
+    private static final int DEFAULT_MONTHLY_NORM_PERIODS = 76; // 19 tiết/tuần * 4 tuần
+    private static final BigDecimal OVERTIME_MULTIPLIER = new BigDecimal("1.5");
 
     private final PayrollPeriodRepository periodRepository;
     private final PayrollRepository payrollRepository;
@@ -69,6 +72,10 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
     private final ContractRepository contractRepository;
     private final AttendanceRepository attendanceRepository;
     private final LeaveRequestRepository leaveRequestRepository;
+    private final TeachingLogRepository teachingLogRepository;
+    private final TeachingAssignmentRepository teachingAssignmentRepository;
+    private final TimetableEntryRepository timetableEntryRepository;
+    private final SemesterRepository semesterRepository;
     private final com.kltn.school_hrm.module.payroll.service.TaxPolicyService taxPolicyService;
     private final com.kltn.school_hrm.module.payroll.calculator.InsuranceCalculator insuranceCalculator;
     private final com.kltn.school_hrm.module.payroll.calculator.TaxableIncomeCalculator taxableIncomeCalculator;
@@ -144,53 +151,67 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
                 ? contract.getGrossSalary()
                 : BigDecimal.ZERO;
 
-        // 2. Ngày công hợp lệ từ bảng attendance
-        long presentDays = attendanceRepository.countByEmployeeAndDateRangeAndStatuses(
-                employee.getId(), start, end,
-                List.of(AttendanceStatus.PRESENT, AttendanceStatus.LATE, AttendanceStatus.EARLY_LEAVE));
+        // 2. Lương cứng mặc định 100% theo hợp đồng (không trừ theo ngày chấm công)
+        BigDecimal unpaidLeaveDays = BigDecimal.ZERO;
+        BigDecimal paidWorkDays = BigDecimal.valueOf(standardDays);
+        BigDecimal baseSalary = contractSalary.setScale(0, RoundingMode.HALF_UP);
 
-        // 3. Ngày nghỉ không lương đã duyệt
-        List<LeaveRequest> approvedLeaves = leaveRequestRepository
-                .findApprovedByEmployeeAndDateRange(employee.getId(), start, end);
+        // 3. Tính số tiết phân công từ TKB đã import và số tiết dạy vượt phân công / dạy thay
+        int assignedPeriodsInPeriod = calculateAssignedPeriodsFromImportedTimetable(employee.getId(), start, end);
+        List<TeachingLog> approvedLogs = teachingLogRepository
+                .findByActualTeacherIdAndTeachingDateBetweenAndStatus(
+                        employee.getId(), start, end, RequestStatus.APPROVED);
 
-        BigDecimal unpaidLeaveDays = approvedLeaves.stream()
-                .filter(lr -> lr.getLeaveType() == LeaveType.UNPAID)
-                .map(LeaveRequest::getTotalDays)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        int explicitExtraPeriods = approvedLogs.stream()
+                .filter(l -> l.getType() == TeachingLogType.SUBSTITUTE || l.getType() == TeachingLogType.OVERTIME)
+                .mapToInt(l -> l.getPeriodsTaught() != null ? l.getPeriodsTaught() : 0)
+                .sum();
 
-        // paidWorkDays = ngày attendance hợp lệ - ngày nghỉ không lương
-        BigDecimal paidWorkDays = BigDecimal.valueOf(presentDays)
-                .subtract(unpaidLeaveDays)
-                .max(BigDecimal.ZERO);
+        int totalLoggedPeriods = approvedLogs.stream()
+                .mapToInt(l -> l.getPeriodsTaught() != null ? l.getPeriodsTaught() : 0)
+                .sum();
 
-        // 4. Lương theo công
-        BigDecimal baseSalary = contractSalary
-                .divide(BigDecimal.valueOf(standardDays), 4, RoundingMode.HALF_UP)
-                .multiply(paidWorkDays)
-                .setScale(0, RoundingMode.HALF_UP);
+        int excessOverAssigned = (assignedPeriodsInPeriod > 0 && totalLoggedPeriods > assignedPeriodsInPeriod)
+                ? (totalLoggedPeriods - assignedPeriodsInPeriod)
+                : 0;
 
-        // 5. Phụ cấp từ hợp đồng
+        int extraPeriods = Math.max(explicitExtraPeriods, excessOverAssigned);
+        int effectiveTeachingPeriods = Math.max(totalLoggedPeriods, assignedPeriodsInPeriod + explicitExtraPeriods);
+
+        BigDecimal extraTeachingBonus = BigDecimal.ZERO;
+        BigDecimal bonusPerPeriod = BigDecimal.ZERO;
+        if (extraPeriods > 0 && contractSalary.signum() > 0) {
+            int normDivisor = Math.max(assignedPeriodsInPeriod, DEFAULT_MONTHLY_NORM_PERIODS);
+            bonusPerPeriod = contractSalary
+                    .divide(BigDecimal.valueOf(normDivisor), 4, RoundingMode.HALF_UP)
+                    .multiply(OVERTIME_MULTIPLIER)
+                    .setScale(0, RoundingMode.HALF_UP);
+            extraTeachingBonus = bonusPerPeriod.multiply(BigDecimal.valueOf(extraPeriods));
+        }
+
+        // 4. Phụ cấp từ hợp đồng
         BigDecimal housingAllowance = orZero(contract.getHousingAllowance());
         BigDecimal flightAllowance = orZero(contract.getFlightAllowance());
         BigDecimal relocationAllowance = orZero(contract.getRelocationAllowance());
         BigDecimal totalAllowances = housingAllowance.add(flightAllowance).add(relocationAllowance);
 
-        // 6. Gross = base + allowances
-        BigDecimal gross = baseSalary.add(totalAllowances);
+        // 5. Gross = lương cứng + phụ cấp + thưởng dạy vượt phân công
+        BigDecimal gross = baseSalary.add(totalAllowances).add(extraTeachingBonus);
 
-        // 7. Lấy chính sách thuế TNCN hiệu lực tại thời điểm kết thúc kỳ lương
+        // 6. Lấy chính sách thuế TNCN hiệu lực tại thời điểm kết thúc kỳ lương
         com.kltn.school_hrm.module.payroll.entity.TaxPolicy activeTaxPolicy = taxPolicyService.getActivePolicyEntity(end);
 
-        // 8. Bảo hiểm (tính trên lương hợp đồng theo tỷ lệ trong TaxPolicy)
+        // 7. Bảo hiểm (tính trên lương hợp đồng theo tỷ lệ trong TaxPolicy)
         BigDecimal insurance = insuranceCalculator.calculate(contractSalary, activeTaxPolicy);
 
-        // 9. Thu nhập chịu thuế (Taxable Income) = Lương công + các khoản phụ cấp chịu thuế
-        BigDecimal taxableIncome = taxableIncomeCalculator.calculate(baseSalary, contract, activeTaxPolicy);
+        // 8. Thu nhập chịu thuế (Taxable Income) = Lương cứng + Thưởng dạy thêm + các khoản phụ cấp chịu thuế
+        BigDecimal taxableIncome = taxableIncomeCalculator.calculate(
+                baseSalary.add(extraTeachingBonus), contract, activeTaxPolicy);
 
-        // 10. Số người phụ thuộc từ hồ sơ nhân viên
+        // 9. Số người phụ thuộc từ hồ sơ nhân viên
         int dependentCount = employee.getDependentCount() != null ? employee.getDependentCount() : 0;
 
-        // 11. Thuế TNCN lũy tiến theo Luật 2026 (hoặc chính sách đang cấu hình)
+        // 10. Thuế TNCN lũy tiến theo chính sách đang cấu hình
         com.kltn.school_hrm.module.payroll.tax.TaxCalculationResult taxResult = pitCalculator.calculate(
                 taxableIncome, insurance, dependentCount, activeTaxPolicy);
         BigDecimal tax = taxResult.getPitAmount();
@@ -198,7 +219,7 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
         BigDecimal totalDeductions = insurance.add(tax);
         BigDecimal netSalary = gross.subtract(totalDeductions).max(BigDecimal.ZERO);
 
-        // 12. Lưu Payroll ở trạng thái CALCULATING
+        // 11. Lưu Payroll ở trạng thái CALCULATING
         Payroll payroll = Payroll.builder()
                 .period(period)
                 .employee(employee)
@@ -209,17 +230,26 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
                 .snapshotTaxableIncome(taxResult.getTaxableBase())
                 .policyVersion(taxResult.getPolicyVersion())
                 .paidWorkDays(paidWorkDays)
+                .totalTeachingHours(BigDecimal.valueOf(effectiveTeachingPeriods))
                 .grossSalary(gross)
                 .totalDeductions(totalDeductions)
                 .netSalary(netSalary)
                 .status(PayrollStatus.CALCULATING)
+                .note(extraPeriods > 0
+                        ? String.format("Phân công TKB: %d tiết | Dạy vượt/thay: +%d tiết", assignedPeriodsInPeriod, extraPeriods)
+                        : (assignedPeriodsInPeriod > 0 ? String.format("Phân công TKB: %d tiết", assignedPeriodsInPeriod) : null))
                 .build();
         payroll = payrollRepository.save(payroll);
 
-        // 13. Lưu PayrollItems
+        // 12. Lưu PayrollItems
         List<PayrollItem> items = new ArrayList<>();
         items.add(item(payroll, PayrollItemType.BASE_SALARY,
-                "Lương theo công (" + paidWorkDays.toPlainString() + "/" + standardDays + " ngày)", baseSalary));
+                "Lương cứng theo hợp đồng (100% mặc định)", baseSalary));
+        if (extraTeachingBonus.signum() > 0) {
+            items.add(item(payroll, PayrollItemType.OVERTIME,
+                    String.format("Thưởng dạy vượt phân công TKB / dạy thay (%d tiết)", extraPeriods),
+                    extraTeachingBonus));
+        }
         if (housingAllowance.signum() > 0)
             items.add(item(payroll, PayrollItemType.ALLOWANCE, "Phụ cấp nhà ở", housingAllowance));
         if (flightAllowance.signum() > 0)
@@ -253,6 +283,58 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
         ));
 
         return toResponse(payroll);
+    }
+
+    /**
+     * Tính tổng số tiết phân công của giáo viên trong kỳ lương [start, end]
+     * dựa trên Thời khóa biểu đã Import (TimetableEntry / TeachingAssignment).
+     */
+    private int calculateAssignedPeriodsFromImportedTimetable(Long teacherId, LocalDate start, LocalDate end) {
+        List<Semester> semesters = semesterRepository.findAll();
+        Semester matchedSemester = semesters.stream()
+                .filter(s -> !end.isBefore(s.getStartDate()) && !start.isAfter(s.getEndDate()))
+                .findFirst()
+                .orElse(null);
+
+        if (matchedSemester != null) {
+            List<TimetableEntry> entries = timetableEntryRepository
+                    .findEntriesBySemesterAndStatus(matchedSemester.getId(), TimetableStatus.PUBLISHED);
+            if (entries.isEmpty()) {
+                entries = timetableEntryRepository.findEntriesBySemesterAndStatus(matchedSemester.getId(), null);
+            }
+
+            List<TimetableEntry> teacherEntries = entries.stream()
+                    .filter(te -> te.getTeachingAssignment() != null
+                            && te.getTeachingAssignment().getTeacher() != null
+                            && te.getTeachingAssignment().getTeacher().getId().equals(teacherId))
+                    .collect(Collectors.toList());
+
+            if (!teacherEntries.isEmpty()) {
+                int total = 0;
+                LocalDate effectiveStart = start.isBefore(matchedSemester.getStartDate())
+                        ? matchedSemester.getStartDate() : start;
+                LocalDate effectiveEnd = end.isAfter(matchedSemester.getEndDate())
+                        ? matchedSemester.getEndDate() : end;
+
+                for (LocalDate d = effectiveStart; !d.isAfter(effectiveEnd); d = d.plusDays(1)) {
+                    int dow = d.getDayOfWeek().getValue(); // 1=Mon .. 7=Sun
+                    for (TimetableEntry te : teacherEntries) {
+                        if (te.getDayOfWeek() != null && te.getDayOfWeek().equals(dow)) {
+                            total++;
+                        }
+                    }
+                }
+                return total;
+            }
+        }
+
+        // Fallback: tính theo tổng weeklyContactHours của các TeachingAssignment đã đồng bộ từ TKB import * 4 tuần
+        List<TeachingAssignment> activeAssignments = teachingAssignmentRepository
+                .findByTeacherIdAndStatus(teacherId, TeachingAssignmentStatus.ACTIVE);
+        double weeklyHours = activeAssignments.stream()
+                .mapToDouble(a -> a.getWeeklyContactHours() != null ? a.getWeeklyContactHours() : 0.0)
+                .sum();
+        return (int) Math.round(weeklyHours * 4.0);
     }
 
     private PayrollItem item(Payroll payroll, PayrollItemType type, String desc, BigDecimal amount) {
