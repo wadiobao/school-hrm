@@ -36,6 +36,7 @@ import com.kltn.school_hrm.module.attendance.repository.AttendanceRawLogReposito
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRecordRepository;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRepository;
 import com.kltn.school_hrm.module.attendance.service.AttendanceRawLogService;
+import com.kltn.school_hrm.module.attendance.service.CameraSimulationLifecycleManager;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.shared.enums.Enums.AttendanceEventType;
@@ -75,6 +76,7 @@ public class FaceAttendanceController {
     private final AttendanceRawLogService rawLogService;
     private final AttendanceRecordRepository recordRepository;
     private final AttendanceRepository legacyAttendanceRepository;
+    private final CameraSimulationLifecycleManager cameraSimulationLifecycleManager;
 
     /**
      * Endpoint nhận kết quả quét khuôn mặt từ camera_client.py hoặc Web Simulator.
@@ -251,21 +253,12 @@ public class FaceAttendanceController {
     @PostMapping("/launch-python-cam")
     public ResponseEntity<ApiResponse<Map<String, Object>>> launchPythonCameraClient() {
         try {
-            Path scriptPath = Paths.get("cam-simulation", "camera_client.py").toAbsolutePath();
-            if (!Files.exists(scriptPath)) {
-                return ResponseEntity.badRequest().body(
-                        ApiResponse.error(400, "Không tìm thấy file " + scriptPath));
-            }
-
-            String pythonExe = resolvePythonExecutable();
-            ProcessBuilder pb = new ProcessBuilder(pythonExe, scriptPath.toString());
-            pb.directory(scriptPath.getParent().toFile());
-            Process process = pb.start();
-
-            log.info("[FACE-ID] Đã khởi chạy ứng dụng Python Camera AI (PID: {}) với {}", process.pid(), pythonExe);
-            return ResponseEntity.ok(ApiResponse.success(
-                    Map.of("pid", process.pid(), "python", pythonExe, "script", scriptPath.toString()),
-                    "Đã mở cửa sổ Python Camera AI! Hệ thống sẽ tự động nhận diện khuôn mặt và chấm công."));
+            Map<String, Object> info = cameraSimulationLifecycleManager.startCameraProcessIfNotRunning();
+            boolean alreadyRunning = Boolean.TRUE.equals(info.get("alreadyRunning"));
+            String msg = alreadyRunning
+                    ? "Cửa sổ Python Camera AI hiện đang chạy (PID: " + info.get("pid") + ")."
+                    : "Đã mở cửa sổ Python Camera AI (Python nhúng độc lập)! Hệ thống sẽ tự động nhận diện khuôn mặt và chấm công.";
+            return ResponseEntity.ok(ApiResponse.success(info, msg));
         } catch (Exception e) {
             log.error("Không thể khởi chạy camera_client.py", e);
             return ResponseEntity.internalServerError().body(
@@ -297,15 +290,8 @@ public class FaceAttendanceController {
             tempFile = Files.createTempFile("hrm_webcam_frame_", ".jpg");
             Files.write(tempFile, imageBytes);
 
-            Path scriptPath = Paths.get("cam-simulation", "camera_client.py").toAbsolutePath();
-            String pythonExe = resolvePythonExecutable();
-            ProcessBuilder pb = new ProcessBuilder(
-                    pythonExe,
-                    scriptPath.toString(),
-                    "--recognize-image",
-                    tempFile.toAbsolutePath().toString()
-            );
-            pb.directory(scriptPath.getParent().toFile());
+            ProcessBuilder pb = cameraSimulationLifecycleManager.buildProcessBuilder(
+                    List.of("--recognize-image", tempFile.toAbsolutePath().toString()));
             Process process = pb.start();
 
             String lastJsonLine = null;
