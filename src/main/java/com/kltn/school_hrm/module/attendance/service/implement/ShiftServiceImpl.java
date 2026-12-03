@@ -43,6 +43,7 @@ public class ShiftServiceImpl implements ShiftService {
                 .overNight(request.getOverNight() != null ? request.getOverNight() : false)
                 .breakMinutes(request.getBreakMinutes() != null ? request.getBreakMinutes() : 0)
                 .graceMinutes(request.getGraceMinutes() != null ? request.getGraceMinutes() : 0)
+                .isActive(request.getIsActive() != null ? request.getIsActive() : true)
                 .build();
 
         return mapToResponse(shiftRepository.save(shift));

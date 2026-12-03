@@ -758,7 +758,8 @@
                     endTime: endTime.length === 5 ? endTime + ':00' : endTime,
                     graceMinutes: parseInt(document.getElementById('shift-graceMinutes').value) || 0,
                     breakMinutes: parseInt(document.getElementById('shift-breakMinutes').value) || 0,
-                    overNight: document.getElementById('shift-overNight').checked
+                    overNight: document.getElementById('shift-overNight').checked,
+                    isActive: true
                 };
 
                 if (!payload.code || !payload.name || !payload.startTime || !payload.endTime) {

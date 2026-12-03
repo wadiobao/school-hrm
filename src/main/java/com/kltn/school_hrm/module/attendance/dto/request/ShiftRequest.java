@@ -45,6 +45,7 @@ public class ShiftRequest {
     @Builder.Default
     private Integer graceMinutes = 0;
 
-    @NotNull(message = "Trạng thái hoạt động không được để trống")
-    private Boolean isActive;
+    /** Trạng thái hoạt động của ca làm việc. Mặc định true khi tạo mới. */
+    @Builder.Default
+    private Boolean isActive = true;
 }
