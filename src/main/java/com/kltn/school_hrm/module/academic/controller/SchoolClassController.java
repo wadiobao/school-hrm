@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,6 +34,7 @@ public class SchoolClassController {
     private final SchoolClassService schoolClassService;
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<SchoolClassResponse>> create(@Valid @RequestBody SchoolClassRequest request) {
         SchoolClassResponse response = schoolClassService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -40,6 +42,7 @@ public class SchoolClassController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<SchoolClassResponse>> update(
             @PathVariable Long id,
             @Valid @RequestBody SchoolClassRequest request) {
@@ -73,6 +76,7 @@ public class SchoolClassController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         schoolClassService.delete(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa lớp học thành công"));

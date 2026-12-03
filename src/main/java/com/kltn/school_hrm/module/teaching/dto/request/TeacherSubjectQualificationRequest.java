@@ -22,7 +22,7 @@ public class TeacherSubjectQualificationRequest {
 
     private String qualificationLevel;
 
-    @NotNull(message = "Trạng thái không được để trống")
-    private SubjectStatus status;
+    @Builder.Default
+    private SubjectStatus status = SubjectStatus.ACTIVE;
 }
 

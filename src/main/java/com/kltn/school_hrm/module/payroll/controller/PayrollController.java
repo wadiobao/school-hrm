@@ -54,8 +54,18 @@ public class PayrollController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<PayrollResponse>> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.success(payrollService.getPayrollById(id), "OK"));
+    public ResponseEntity<ApiResponse<PayrollResponse>> getById(
+            @PathVariable Long id,
+            Authentication auth) {
+        PayrollResponse payroll = payrollService.getPayrollById(id);
+        if (!hasManagementAccess(auth)) {
+            Long currentEmpId = getCurrentEmployeeId(auth);
+            if (currentEmpId == null || !currentEmpId.equals(payroll.getEmployeeId())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                        .body(ApiResponse.error(HttpStatus.FORBIDDEN.value(), "Bạn chỉ được xem bảng lương của chính mình"));
+            }
+        }
+        return ResponseEntity.ok(ApiResponse.success(payroll, "OK"));
     }
 
     @GetMapping

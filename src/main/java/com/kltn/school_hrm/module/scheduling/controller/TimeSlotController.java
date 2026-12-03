@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,6 +35,7 @@ public class TimeSlotController {
     private final TimeSlotService timeSlotService;
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<TimeSlotResponse>> create(@Valid @RequestBody TimeSlotRequest request) {
         TimeSlotResponse response = timeSlotService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -41,6 +43,7 @@ public class TimeSlotController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<TimeSlotResponse>> update(
             @PathVariable Long id,
             @Valid @RequestBody TimeSlotRequest request) {
@@ -67,12 +70,14 @@ public class TimeSlotController {
     }
 
     @PostMapping("/init-defaults")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> initDefaultSlots() {
         timeSlotService.initDefaultSlotsIfEmpty();
         return ResponseEntity.ok(ApiResponse.success(null, "Khởi tạo tiết học mẫu thành công"));
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         timeSlotService.delete(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa tiết học thành công"));

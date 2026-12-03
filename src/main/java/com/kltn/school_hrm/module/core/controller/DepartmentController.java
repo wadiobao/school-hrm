@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,6 +31,7 @@ public class DepartmentController {
 	private final DepartmentService departmentService;
 
 	@PostMapping
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<DepartmentResponse>> createDepartment(
 			@Valid @RequestBody DepartmentCreateRequest request) {
 		return ResponseEntity.status(HttpStatus.CREATED)
@@ -38,6 +40,7 @@ public class DepartmentController {
 	}
 
 	@PutMapping("/{id}")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<DepartmentResponse>> updateDepartment(@PathVariable Long id,
 			@Valid @RequestBody DepartmentCreateRequest request) {
 		return ResponseEntity.ok(ApiResponse.success(departmentService.updateDepartment(id, request),
@@ -57,12 +60,14 @@ public class DepartmentController {
 	}
 
 	@DeleteMapping("/{id}")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER')")
 	public ResponseEntity<ApiResponse<Void>> deleteDepartment(@PathVariable Long id) {
 		departmentService.deleteDepartment(id);
 		return ResponseEntity.ok(ApiResponse.success(null, "Department deleted successfully"));
 	}
 
 	@PutMapping("/manager/update")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<DepartmentResponse>> updateDepartmentManager(
 			@RequestBody UpdateManagerRequest request) {
 		return ResponseEntity.ok(ApiResponse.success(

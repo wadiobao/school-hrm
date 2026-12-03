@@ -11,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,6 +43,7 @@ public class EmployeeController {
 	private final EmployeeLifecycleService employeeLifecycleService;
 
 	@PostMapping
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<EmployeeResponse>> createEmployee(
 			@Valid @RequestBody EmployeeCreateRequest request) {
 		EmployeeResponse response = employeeService.createEmployee(request);
@@ -56,6 +58,7 @@ public class EmployeeController {
 	}
 
 	@PutMapping("/{id}")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<EmployeeResponse>> updateEmployee(
 			@PathVariable Long id,
 			@Valid @RequestBody EmployeeCreateRequest request) {
@@ -64,6 +67,7 @@ public class EmployeeController {
 	}
 
 	@DeleteMapping("/{id}")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER')")
 	public ResponseEntity<ApiResponse<Void>> deleteEmployee(@PathVariable Long id) {
 		employeeService.deleteEmployee(id);
 		return ResponseEntity.ok(ApiResponse.success(null, "Xóa nhân viên thành công"));
@@ -80,6 +84,7 @@ public class EmployeeController {
 	}
 
 	@PutMapping("/{id}/work-permit")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<WorkPermitResponse>> updateWorkPermit(
 			@PathVariable Long id,
 			@RequestBody WorkPermitRequest request) {
@@ -98,36 +103,42 @@ public class EmployeeController {
 	}
 
 	@PostMapping("/{id}/complete-probation")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<Void>> completeProbation(@PathVariable Long id, @RequestBody String reason) {
 		employeeLifecycleService.completeProbation(id, reason);
 		return ResponseEntity.ok(ApiResponse.success(null, "Cập nhật trạng thái nhân viên hoàn thành thử việc"));
 	}
 
 	@PostMapping("/{id}/resume")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<Void>> resume(@PathVariable Long id, @RequestBody String reason) {
 		employeeLifecycleService.resume(id, reason);
 		return ResponseEntity.ok(ApiResponse.success(null, "Nhân viên đã quay lại làm việc"));
 	}
 
 	@PostMapping("/{id}/suspend")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<Void>> suspend(@PathVariable Long id, @RequestBody String reason) {
 		employeeLifecycleService.suspend(id, reason);
 		return ResponseEntity.ok(ApiResponse.success(null, "Nhân viên đã tạm dừng làm việc"));
 	}
 
 	@PostMapping("/{id}/resign")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<Void>> resign(@PathVariable Long id, @RequestBody String reason) {
 		employeeLifecycleService.resign(id, reason);
 		return ResponseEntity.ok(ApiResponse.success(null, "Nhân viên đã nghỉ việc"));
 	}
 
 	@PostMapping("/{id}/retire")
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<Void>> retire(@PathVariable Long id, @RequestBody String reason) {
 		employeeLifecycleService.retire(id, reason);
 		return ResponseEntity.ok(ApiResponse.success(null, "Nhân viên đã nghỉ hưu"));
 	}
 
 	@PostMapping(value = "/{id}/face-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
 	public ResponseEntity<ApiResponse<EmployeeResponse>> uploadFaceImage(
 			@PathVariable Long id,
 			@RequestParam("file") MultipartFile file) throws IOException {

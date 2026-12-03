@@ -28,7 +28,7 @@ public class AcademicYearRequest {
     @NotNull(message = "Ngày kết thúc năm học không được để trống")
     private LocalDate endDate;
 
-    @NotNull(message = "Trạng thái năm học không được để trống")
-    private AcademicStatus status;
+    @Builder.Default
+    private AcademicStatus status = AcademicStatus.ACTIVE;
 }
 

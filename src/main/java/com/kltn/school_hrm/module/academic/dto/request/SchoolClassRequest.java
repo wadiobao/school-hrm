@@ -36,7 +36,7 @@ public class SchoolClassRequest {
     @Positive(message = "Sĩ số lớp phải lớn hơn 0")
     private Integer capacity;
 
-    @NotNull(message = "Trạng thái lớp không được để trống")
-    private ClassStatus status;
+    @Builder.Default
+    private ClassStatus status = ClassStatus.ACTIVE;
 }
 

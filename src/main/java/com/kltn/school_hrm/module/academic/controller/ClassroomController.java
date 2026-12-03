@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,6 +36,7 @@ public class ClassroomController {
     private final ClassroomService classroomService;
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<ClassroomResponse>> create(@Valid @RequestBody ClassroomRequest request) {
         ClassroomResponse response = classroomService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -42,6 +44,7 @@ public class ClassroomController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<ClassroomResponse>> update(
             @PathVariable Long id,
             @Valid @RequestBody ClassroomRequest request) {
@@ -77,6 +80,7 @@ public class ClassroomController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         classroomService.delete(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa phòng học thành công"));

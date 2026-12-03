@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,6 +46,7 @@ public class AttendanceRawLogController {
      * </pre>
      */
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<AttendanceRawLogResponse> recordEvent(
             @Valid @RequestBody AttendanceRawLogRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(rawLogService.recordEvent(request));

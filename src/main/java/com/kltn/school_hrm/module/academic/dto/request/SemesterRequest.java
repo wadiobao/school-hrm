@@ -31,7 +31,7 @@ public class SemesterRequest {
     @NotNull(message = "Ngày kết thúc học kỳ không được để trống")
     private LocalDate endDate;
 
-    @NotNull(message = "Trạng thái học kỳ không được để trống")
-    private AcademicStatus status;
+    @Builder.Default
+    private AcademicStatus status = AcademicStatus.ACTIVE;
 }
 

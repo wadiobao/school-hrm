@@ -83,8 +83,13 @@ public class ContractController {
 
     /** Endpoint tiện ích: Nhân viên tự xem danh sách hợp đồng của chính mình */
     @GetMapping("/my-contracts")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<List<ContractResponse>>> getMyContracts(
             @AuthenticationPrincipal CustomPrincipal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error(401, "Vui lòng đăng nhập để xem hợp đồng của bạn"));
+        }
         Employee currentEmployee = employeeRepository.findByUserId(principal.userId())
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy hồ sơ nhân viên liên kết với tài khoản này"));
         return ResponseEntity.ok(ApiResponse.success(
@@ -94,8 +99,13 @@ public class ContractController {
 
     /** Endpoint tiện ích: Nhân viên tự xem hợp đồng hiện tại của chính mình */
     @GetMapping("/my-current")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<ContractResponse>> getMyCurrentContract(
             @AuthenticationPrincipal CustomPrincipal principal) {
+        if (principal == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error(401, "Vui lòng đăng nhập để xem hợp đồng hiện tại của bạn"));
+        }
         Employee currentEmployee = employeeRepository.findByUserId(principal.userId())
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy hồ sơ nhân viên liên kết với tài khoản này"));
         return ResponseEntity.ok(ApiResponse.success(

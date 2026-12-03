@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -251,6 +252,7 @@ public class FaceAttendanceController {
      * ngay từ giao diện Web để tự động mở cửa sổ Camera nhận diện khuôn mặt và chấm công.
      */
     @PostMapping("/launch-python-cam")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Map<String, Object>>> launchPythonCameraClient() {
         try {
             Map<String, Object> info = cameraSimulationLifecycleManager.startCameraProcessIfNotRunning();
@@ -271,6 +273,7 @@ public class FaceAttendanceController {
      * (camera_client.py --recognize-image) để tự động nhận diện mã nhân viên và chấm công ngay.
      */
     @PostMapping("/recognize-frame")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     @Transactional
     public ResponseEntity<FaceScanResponse> recognizeFrameAndScan(@RequestBody Map<String, String> body) {
         String frameBase64 = body.get("frame_base64");

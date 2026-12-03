@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,6 +34,7 @@ public class SemesterController {
     private final SemesterService semesterService;
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<SemesterResponse>> create(@Valid @RequestBody SemesterRequest request) {
         SemesterResponse response = semesterService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -40,6 +42,7 @@ public class SemesterController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<SemesterResponse>> update(
             @PathVariable Long id,
             @Valid @RequestBody SemesterRequest request) {
@@ -63,6 +66,7 @@ public class SemesterController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         semesterService.delete(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa học kỳ thành công"));

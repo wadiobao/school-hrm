@@ -26,7 +26,7 @@ public class SubjectRequest {
 
     private String description;
 
-    @NotNull(message = "Trạng thái môn học không được để trống")
-    private SubjectStatus status;
+    @Builder.Default
+    private SubjectStatus status = SubjectStatus.ACTIVE;
 }
 

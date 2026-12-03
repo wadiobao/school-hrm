@@ -31,7 +31,7 @@ public class ClassroomRequest {
 
     private ClassroomType roomType;
 
-    @NotNull(message = "Trạng thái phòng học không được để trống")
-    private ClassroomStatus status;
+    @Builder.Default
+    private ClassroomStatus status = ClassroomStatus.AVAILABLE;
 }
 

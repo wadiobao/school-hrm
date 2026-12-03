@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,6 +35,7 @@ public class TeachingController {
     // ===================== Teaching Log =====================
 
     @PostMapping("/api/v1/teaching-logs")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<TeachingLogResponse>> createLog(
             @Valid @RequestBody TeachingLogRequest request) {
         TeachingLogResponse response = teachingService.createLog(request);
@@ -42,6 +44,7 @@ public class TeachingController {
     }
 
     @PutMapping("/api/v1/teaching-logs/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS', 'HEAD_OF_DEPARTMENT')")
     public ResponseEntity<ApiResponse<TeachingLogResponse>> updateLog(
             @PathVariable Long id,
             @Valid @RequestBody TeachingLogRequest request) {
@@ -74,6 +77,7 @@ public class TeachingController {
     }
 
     @DeleteMapping("/api/v1/teaching-logs/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS', 'HEAD_OF_DEPARTMENT')")
     public ResponseEntity<ApiResponse<Void>> deleteLog(@PathVariable Long id) {
         teachingService.deleteLog(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa nhật ký giảng dạy thành công"));
@@ -82,6 +86,7 @@ public class TeachingController {
     // ===================== Teaching Norm =====================
 
     @PostMapping("/api/v1/teaching-norms")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<TeachingNormResponse>> createNorm(
             @Valid @RequestBody TeachingNormRequest request) {
         TeachingNormResponse response = teachingService.createNorm(request);
@@ -90,6 +95,7 @@ public class TeachingController {
     }
 
     @PutMapping("/api/v1/teaching-norms/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<TeachingNormResponse>> updateNorm(
             @PathVariable Long id,
             @Valid @RequestBody TeachingNormRequest request) {
@@ -119,6 +125,7 @@ public class TeachingController {
     }
 
     @DeleteMapping("/api/v1/teaching-norms/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> deleteNorm(@PathVariable Long id) {
         teachingService.deleteNorm(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa định mức giảng dạy thành công"));

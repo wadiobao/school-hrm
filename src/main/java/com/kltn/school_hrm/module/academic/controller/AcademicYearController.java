@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +33,7 @@ public class AcademicYearController {
     private final AcademicYearService academicYearService;
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<AcademicYearResponse>> create(@Valid @RequestBody AcademicYearRequest request) {
         AcademicYearResponse response = academicYearService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -39,6 +41,7 @@ public class AcademicYearController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<AcademicYearResponse>> update(
             @PathVariable Long id,
             @Valid @RequestBody AcademicYearRequest request) {
@@ -65,6 +68,7 @@ public class AcademicYearController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         academicYearService.delete(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa năm học thành công"));

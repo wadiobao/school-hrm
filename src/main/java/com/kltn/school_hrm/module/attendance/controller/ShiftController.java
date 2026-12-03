@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -31,6 +32,7 @@ public class ShiftController {
 
     /** POST /api/v1/shifts — Tạo ca làm việc mới */
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<ShiftResponse>> createShift(
             @Valid @RequestBody ShiftRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -39,6 +41,7 @@ public class ShiftController {
 
     /** PUT /api/v1/shifts/{id} — Cập nhật ca làm việc */
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<ShiftResponse>> updateShift(
             @PathVariable Long id,
             @Valid @RequestBody ShiftRequest request) {
@@ -69,6 +72,7 @@ public class ShiftController {
 
     /** DELETE /api/v1/shifts/{id} — Xóa ca làm việc */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> deleteShift(@PathVariable Long id) {
         shiftService.deleteShift(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa ca làm việc thành công"));
@@ -76,6 +80,7 @@ public class ShiftController {
 
     /** PATCH /api/v1/shifts/{id}/toggle — Bật/tắt trạng thái hoạt động */
     @PatchMapping("/{id}/toggle")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<ShiftResponse>> toggleActive(@PathVariable Long id) {
         return ResponseEntity.ok(
                 ApiResponse.success(shiftService.toggleActive(id), "Cập nhật trạng thái ca làm việc thành công"));
@@ -83,6 +88,7 @@ public class ShiftController {
 
     /** PUT /api/v1/shifts/{id}/activate — Kích hoạt ca làm việc */
     @PutMapping("/{id}/activate")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> activateShift(@PathVariable Long id) {
         shiftService.activateShift(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Kích hoạt ca làm việc thành công"));
@@ -90,6 +96,7 @@ public class ShiftController {
 
     /** PUT /api/v1/shifts/{id}/deactivate — Tạm ngưng ca làm việc */
     @PutMapping("/{id}/deactivate")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<Void>> deactivateShift(@PathVariable Long id) {
         shiftService.deactivateShift(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Tạm ngưng ca làm việc thành công"));

@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,6 +37,7 @@ public class AttendanceController {
 
     /** POST /api/v1/attendances/check-in — Ghi nhận vào ca */
     @PostMapping("/check-in")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<AttendanceResponse>> checkIn(@Valid @RequestBody CheckInRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(attendanceService.checkIn(request), "Check-in thành công"));
@@ -43,6 +45,7 @@ public class AttendanceController {
 
     /** POST /api/v1/attendances — Tạo bản ghi chấm công thủ công từ Web UI */
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS', 'HEAD_OF_DEPARTMENT')")
     public ResponseEntity<ApiResponse<AttendanceResponse>> createManual(@Valid @RequestBody ManualAttendanceRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(attendanceService.createManual(request), "Tạo chấm công thủ công thành công"));
@@ -50,12 +53,14 @@ public class AttendanceController {
 
     /** POST /api/v1/attendances/check-out — Ghi nhận tan ca */
     @PostMapping("/check-out")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<AttendanceResponse>> checkOut(@Valid @RequestBody CheckOutRequest request) {
         return ResponseEntity.ok(ApiResponse.success(attendanceService.checkOut(request), "Check-out thành công"));
     }
 
     /** PUT /api/v1/attendances/{id} — Cập nhật chấm công thủ công từ Web UI */
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS', 'HEAD_OF_DEPARTMENT')")
     public ResponseEntity<ApiResponse<AttendanceResponse>> updateManual(
             @PathVariable Long id,
             @Valid @RequestBody ManualAttendanceRequest request) {
@@ -64,6 +69,7 @@ public class AttendanceController {
 
     /** PUT /api/v1/attendances/{id}/correct — Hiệu chỉnh thông tin chấm công */
     @PutMapping("/{id}/correct")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS', 'HEAD_OF_DEPARTMENT')")
     public ResponseEntity<ApiResponse<AttendanceResponse>> correctAttendance(
             @PathVariable Long id,
             @Valid @RequestBody AttendanceCorrectionRequest request) {
@@ -97,6 +103,7 @@ public class AttendanceController {
 
     /** DELETE /api/v1/attendances/{id} — Xóa bản ghi chấm công */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> deleteAttendance(@PathVariable Long id) {
         attendanceService.deleteAttendance(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa bản ghi chấm công thành công"));

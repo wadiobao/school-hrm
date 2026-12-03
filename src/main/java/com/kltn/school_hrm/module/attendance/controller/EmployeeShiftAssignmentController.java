@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +35,7 @@ public class EmployeeShiftAssignmentController {
 
     /** POST /api/v1/shift-assignments — Phân công ca làm việc */
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS', 'HEAD_OF_DEPARTMENT')")
     public ResponseEntity<ApiResponse<EmployeeShiftAssignmentResponse>> assign(
             @Valid @RequestBody AssignShiftRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -42,6 +44,7 @@ public class EmployeeShiftAssignmentController {
 
     /** PUT /api/v1/shift-assignments/{id}/change-shift — Đổi ca làm việc (đóng ca cũ, tạo ca mới) */
     @PutMapping("/{id}/change-shift")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS', 'HEAD_OF_DEPARTMENT')")
     public ResponseEntity<ApiResponse<EmployeeShiftAssignmentResponse>> changeShift(
             @PathVariable Long id,
             @Valid @RequestBody ChangeShiftRequest request) {
@@ -51,6 +54,7 @@ public class EmployeeShiftAssignmentController {
 
     /** PUT /api/v1/shift-assignments/{id}/end — Đóng/kết thúc phân ca tại ngày chỉ định */
     @PutMapping("/{id}/end")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS', 'HEAD_OF_DEPARTMENT')")
     public ResponseEntity<ApiResponse<Void>> endAssignment(
             @PathVariable Long id,
             @Valid @RequestBody EndAssignmentRequest request) {

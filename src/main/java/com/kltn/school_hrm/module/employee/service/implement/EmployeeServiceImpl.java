@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 
 import javax.imageio.ImageIO;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,6 +35,7 @@ import com.kltn.school_hrm.module.employee.entity.WorkPermitAndVisa;
 import com.kltn.school_hrm.shared.enums.Enums.EmployeeStatus;
 import com.kltn.school_hrm.shared.enums.Enums.RoleCode;
 import com.kltn.school_hrm.shared.enums.Enums.UserStatus;
+import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.shared.exception.custom.ResourceNotFoundException;
 import com.kltn.school_hrm.module.core.repository.DepartmentRepository;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
@@ -194,7 +196,13 @@ public class EmployeeServiceImpl implements EmployeeService {
 		if (!employeeRepository.existsById(id)) {
 			throw new ResourceNotFoundException("Không tìm thấy nhân viên với id: " + id);
 		}
-		employeeRepository.deleteById(id);
+		try {
+			employeeRepository.deleteById(id);
+			employeeRepository.flush();
+		} catch (DataIntegrityViolationException ex) {
+			throw new BusinessException(
+					"Không thể xóa nhân viên đã phát sinh dữ liệu (hợp đồng, chấm công, bảng lương, lịch dạy). Vui lòng dùng chức năng Nghỉ việc (resign).");
+		}
 	}
 
 	@Override

@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,12 +30,14 @@ public class PositionController {
     private final PositionService positionService;
 
     @PostMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<PositionResponse>> createPosition(@Valid @RequestBody PositionCreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(positionService.createPosition(request), "Position created successfully"));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<PositionResponse>> updatePosition(@PathVariable Long id, @Valid @RequestBody PositionCreateRequest request) {
         return ResponseEntity.ok(ApiResponse.success(positionService.updatePosition(id, request), "Position updated successfully"));
     }
@@ -50,6 +53,7 @@ public class PositionController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER')")
     public ResponseEntity<ApiResponse<Void>> deletePosition(@PathVariable Long id) {
         positionService.deletePosition(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Position deleted successfully"));
