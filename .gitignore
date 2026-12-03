@@ -33,7 +33,7 @@ build/
 .vscode/
 
 ### Python & Camera Simulation (cam-simulation) ###
-cam-simulation/python_embed/
+# Giữ lại cam-simulation/python_embed/ trên Git để máy không cài Python vẫn chạy được ngay
 cam-simulation/venv/
 cam-simulation/.venv/
 cam-simulation/*.whl
