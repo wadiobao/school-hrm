@@ -133,7 +133,7 @@ public class CameraSimulationLifecycleManager {
         Path scriptPath = camDir.resolve("camera_client.py");
 
         List<String> command = new ArrayList<>();
-        if (Files.exists(frozenExe)) {
+        if (isWindows() && Files.exists(frozenExe) && Files.isExecutable(frozenExe)) {
             command.add(frozenExe.toString());
         } else {
             if (!Files.exists(scriptPath)) {
@@ -161,29 +161,78 @@ public class CameraSimulationLifecycleManager {
     }
 
     /**
-     * Xác định đường dẫn Python theo thứ tự ưu tiên:
-     * 1. Python nhúng độc lập trong {@code cam-simulation/python_embed/python.exe} (chạy không cần cài Python)
-     * 2. Fallback sang Python hệ thống nếu có.
+     * Xác định đường dẫn Python phù hợp theo hệ điều hành:
+     * <ul>
+     *   <li>Trên Windows: Ưu tiên Python nhúng độc lập ({@code cam-simulation/python_embed/python.exe}), sau đó fallback sang Python hệ thống.</li>
+     *   <li>Trên macOS / Linux: Tuyệt đối không chạy file {@code .exe} (gây lỗi {@code error=13, Permission denied}), ưu tiên {@code python_embed/bin/python3}, {@code venv/bin/python3}, sau đó {@code python3}/{@code python}.</li>
+     * </ul>
      *
      * @return Đường dẫn file thực thi Python
      */
     public String resolvePythonExecutable() {
-        Path embeddedPython = Paths.get("cam-simulation", "python_embed", "python.exe").toAbsolutePath();
-        if (Files.exists(embeddedPython)) {
-            return embeddedPython.toString();
+        if (isWindows()) {
+            Path embeddedWinPython = Paths.get("cam-simulation", "python_embed", "python.exe").toAbsolutePath();
+            if (Files.exists(embeddedWinPython)) {
+                ensureExecutable(embeddedWinPython);
+                if (Files.isExecutable(embeddedWinPython)) {
+                    return embeddedWinPython.toString();
+                }
+            }
+            List<String> winFallbacks = List.of(
+                    "C:\\Python312\\python.exe",
+                    "C:\\ProgramData\\chocolatey\\bin\\python3.12.exe",
+                    "python"
+            );
+            for (String candidate : winFallbacks) {
+                if ("python".equals(candidate) || Files.exists(Paths.get(candidate))) {
+                    return candidate;
+                }
+            }
+            return "python";
         }
-        List<String> fallbacks = List.of(
-                "C:\\Python312\\python.exe",
-                "C:\\ProgramData\\chocolatey\\bin\\python3.12.exe",
-                "python",
-                "python3"
+
+        // macOS / Linux
+        List<Path> unixLocalCandidates = List.of(
+                Paths.get("cam-simulation", "python_embed", "bin", "python3").toAbsolutePath(),
+                Paths.get("cam-simulation", "venv", "bin", "python3").toAbsolutePath(),
+                Paths.get("cam-simulation", ".venv", "bin", "python3").toAbsolutePath()
         );
-        for (String candidate : fallbacks) {
-            if ("python".equals(candidate) || "python3".equals(candidate) || Files.exists(Paths.get(candidate))) {
+        for (Path candidate : unixLocalCandidates) {
+            if (Files.exists(candidate)) {
+                ensureExecutable(candidate);
+                if (Files.isExecutable(candidate)) {
+                    return candidate.toString();
+                }
+            }
+        }
+
+        List<String> unixSystemCandidates = List.of(
+                "/opt/homebrew/bin/python3",
+                "/usr/local/bin/python3",
+                "/usr/bin/python3",
+                "python3",
+                "python"
+        );
+        for (String candidate : unixSystemCandidates) {
+            if (!candidate.startsWith("/") || Files.isExecutable(Paths.get(candidate))) {
                 return candidate;
             }
         }
-        return "python";
+        return "python3";
+    }
+
+    private boolean isWindows() {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        return os.contains("win");
+    }
+
+    private void ensureExecutable(Path path) {
+        try {
+            if (!Files.isExecutable(path)) {
+                path.toFile().setExecutable(true, false);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     public Path getScriptPath() {
@@ -192,7 +241,7 @@ public class CameraSimulationLifecycleManager {
 
     private String resolveExecutableLabel() {
         Path frozenExe = Paths.get("cam-simulation", "camera_client.exe").toAbsolutePath();
-        if (Files.exists(frozenExe)) {
+        if (isWindows() && Files.exists(frozenExe) && Files.isExecutable(frozenExe)) {
             return frozenExe.toString();
         }
         return resolvePythonExecutable();
