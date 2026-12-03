@@ -692,7 +692,9 @@
                         return;
                     }
 
-                    tbody.innerHTML = shifts.map(s => `
+                    tbody.innerHTML = shifts.map(s => {
+                        const isActive = (s.isActive !== undefined ? s.isActive : s.active);
+                        return `
                         <tr>
                             <td><span class="badge bg-light text-dark border">${s.code}</span></td>
                             <td class="fw-bold">${s.name}</td>
@@ -701,26 +703,30 @@
                             <td>${s.graceMinutes || 0} phút</td>
                             <td>${s.breakMinutes || 0} phút</td>
                             <td>${s.overNight ? '<span class="badge bg-dark">Ca đêm</span>' : '<span class="text-muted">Không</span>'}</td>
-                            <td>${s.active ? '<span class="badge bg-success">Đang dùng</span>' : '<span class="badge bg-secondary">Tạm ngưng</span>'}</td>
+                            <td>${isActive ? '<span class="badge bg-success">Đang dùng</span>' : '<span class="badge bg-secondary">Tạm ngưng</span>'}</td>
                             <td class="text-end pe-4">
-                                <button class="btn btn-sm btn-outline-primary me-1" onclick="editShift(${s.id})">
+                                <button class="btn btn-sm btn-outline-primary me-1" onclick="editShift(${s.id})" title="Chỉnh sửa">
                                     <i class="bi bi-pencil"></i>
                                 </button>
-                                <button class="btn btn-sm btn-outline-warning" onclick="toggleShift(${s.id})">
+                                <button class="btn btn-sm ${isActive ? 'btn-outline-warning' : 'btn-outline-success'}" onclick="toggleShift(${s.id})" title="${isActive ? 'Tạm ngưng ca' : 'Kích hoạt ca'}">
                                     <i class="bi bi-power"></i>
                                 </button>
                             </td>
                         </tr>
-                    `).join('');
+                        `;
+                    }).join('');
                 } catch (e) {
                     console.error('Error loading shifts', e);
                     tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-danger">Có lỗi khi tải danh mục ca</td></tr>';
                 }
             }
 
+            let editingShiftIsActive = true;
+
             function openAddShiftModal() {
                 document.getElementById('shiftForm').reset();
                 document.getElementById('shift-id').value = '';
+                editingShiftIsActive = true;
                 document.getElementById('shiftModalTitle').textContent = 'Thêm ca làm việc';
                 openModal('shiftModal');
             }
@@ -738,6 +744,7 @@
                         document.getElementById('shift-graceMinutes').value = s.graceMinutes || 0;
                         document.getElementById('shift-breakMinutes').value = s.breakMinutes || 0;
                         document.getElementById('shift-overNight').checked = !!s.overNight;
+                        editingShiftIsActive = (s.isActive !== undefined ? !!s.isActive : (s.active !== undefined ? !!s.active : true));
                         document.getElementById('shiftModalTitle').textContent = 'Chỉnh sửa ca làm việc';
                         openModal('shiftModal');
                     }
@@ -759,7 +766,7 @@
                     graceMinutes: parseInt(document.getElementById('shift-graceMinutes').value) || 0,
                     breakMinutes: parseInt(document.getElementById('shift-breakMinutes').value) || 0,
                     overNight: document.getElementById('shift-overNight').checked,
-                    isActive: true
+                    isActive: id ? editingShiftIsActive : true
                 };
 
                 if (!payload.code || !payload.name || !payload.startTime || !payload.endTime) {
