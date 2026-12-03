@@ -71,14 +71,13 @@
                                         <th>First IN</th>
                                         <th>Last OUT</th>
                                         <th>Số phút làm việc</th>
-                                        <th>Đi trễ / Về sớm</th>
                                         <th>Trạng thái</th>
                                         <th class="text-end pe-4">Chi tiết</th>
                                     </tr>
                                 </thead>
                                 <tbody id="records-table-body">
                                     <tr>
-                                        <td colspan="9" class="text-center py-5 text-muted">Đang tải dữ liệu tổng hợp công...</td>
+                                        <td colspan="8" class="text-center py-5 text-muted">Đang tải dữ liệu tổng hợp công...</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -812,37 +811,19 @@
                 const tbody = document.getElementById('records-table-body');
                 if (!from || !to) return;
 
-                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Đang tải bảng công...</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">Đang tải bảng công...</td></tr>';
 
                 try {
                     const res = await fetchApi(`/api/attendance-records?from=${from}&to=${to}`);
                     cachedRecords = Array.isArray(res) ? res : (res.data || []);
 
                     if (cachedRecords.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Không có bản ghi công nào trong khoảng thời gian này</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">Không có bản ghi công nào trong khoảng thời gian này</td></tr>';
                         return;
                     }
 
                     tbody.innerHTML = cachedRecords.map((r, idx) => {
-                        let badgeClass = 'bg-success';
-                        let statusText = 'Có mặt';
-                        if (r.status === 'LATE') {
-                            badgeClass = 'bg-warning text-dark';
-                            statusText = 'Đi trễ';
-                        } else if (r.status === 'EARLY_LEAVE') {
-                            badgeClass = 'bg-info text-dark';
-                            statusText = 'Về sớm';
-                        } else if (r.status === 'INCOMPLETE') {
-                            badgeClass = 'bg-danger';
-                            statusText = 'Thiếu quẹt thẻ';
-                        } else if (r.status === 'ABSENT') {
-                            badgeClass = 'bg-secondary';
-                            statusText = 'Vắng mặt';
-                        }
-
-                        const lateText = (r.lateMinutes && r.lateMinutes > 0) ? `<span class="badge bg-danger me-1">Trễ ${r.lateMinutes}p</span>` : '';
-                        const earlyText = (r.earlyLeaveMinutes && r.earlyLeaveMinutes > 0) ? `<span class="badge bg-warning text-dark">Sớm ${r.earlyLeaveMinutes}p</span>` : '';
-                        const diffText = (lateText || earlyText) ? `${lateText}${earlyText}` : '<span class="text-muted">Đúng giờ</span>';
+                        const statusInfo = getAttendanceStatusBadge(r);
 
                         return `
                             <tr>
@@ -852,8 +833,7 @@
                                 <td><span class="badge bg-light text-success border">${formatTimeStr(r.firstCheckIn)}</span></td>
                                 <td><span class="badge bg-light text-danger border">${formatTimeStr(r.lastCheckOut)}</span></td>
                                 <td><span class="fw-semibold">${r.workedMinutes != null ? r.workedMinutes + ' phút' : '0 phút'}</span></td>
-                                <td>${diffText}</td>
-                                <td><span class="badge ${badgeClass}">${statusText}</span></td>
+                                <td><span class="badge ${statusInfo.badgeClass}">${statusInfo.text}</span></td>
                                 <td class="text-end pe-4">
                                     <button class="btn btn-sm btn-outline-primary" onclick="showRecordDetail(${idx})">
                                         <i class="bi bi-eye"></i> Phiên (${r.sessions ? r.sessions.length : 0})
@@ -864,16 +844,33 @@
                     }).join('');
                 } catch (e) {
                     console.error('Error loading records', e);
-                    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-danger">Có lỗi khi tải dữ liệu tổng hợp công</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-danger">Có lỗi khi tải dữ liệu tổng hợp công</td></tr>';
                 }
+            }
+
+            function getAttendanceStatusBadge(r) {
+                const isLate = (r.lateMinutes && r.lateMinutes > 0) || r.status === 'LATE';
+                const isEarly = (r.earlyLeaveMinutes && r.earlyLeaveMinutes > 0) || r.status === 'EARLY_LEAVE';
+
+                if (isLate && isEarly) {
+                    return { badgeClass: 'bg-danger', text: 'Đi muộn và về sớm' };
+                }
+                if (isLate) {
+                    return { badgeClass: 'bg-warning text-dark', text: 'Đi muộn' };
+                }
+                if (isEarly) {
+                    return { badgeClass: 'bg-info text-dark', text: 'Về sớm' };
+                }
+                return { badgeClass: 'bg-success', text: 'Đúng giờ' };
             }
 
             function showRecordDetail(idx) {
                 const r = cachedRecords[idx];
                 if (!r) return;
+                const statusInfo = getAttendanceStatusBadge(r);
                 document.getElementById('modal-emp-name').textContent = `${r.employeeName} (${r.employeeCode})`;
                 document.getElementById('modal-work-date').textContent = formatDate(r.workDate);
-                document.getElementById('modal-status-badge').textContent = r.status;
+                document.getElementById('modal-status-badge').innerHTML = `<span class="badge ${statusInfo.badgeClass}">${statusInfo.text}</span>`;
 
                 const tbody = document.getElementById('sessions-table-body');
                 if (!r.sessions || r.sessions.length === 0) {
