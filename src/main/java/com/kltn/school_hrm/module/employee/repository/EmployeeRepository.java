@@ -38,4 +38,6 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
 	@Query("SELECT e FROM Employee e WHERE e.user.role.roleCode = :roleCode")
 	List<Employee> findByRoleCode(@Param("roleCode") RoleCode roleCode);
+
+	List<Employee> findByPositionId(Long positionId);
 }

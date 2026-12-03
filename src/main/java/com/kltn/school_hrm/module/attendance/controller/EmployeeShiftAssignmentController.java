@@ -18,8 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.kltn.school_hrm.dto.common.ApiResponse;
 import com.kltn.school_hrm.module.attendance.dto.request.AssignShiftRequest;
+import com.kltn.school_hrm.module.attendance.dto.request.BulkAssignShiftRequest;
 import com.kltn.school_hrm.module.attendance.dto.request.ChangeShiftRequest;
 import com.kltn.school_hrm.module.attendance.dto.request.EndAssignmentRequest;
+import com.kltn.school_hrm.module.attendance.dto.response.BulkAssignShiftResponse;
 import com.kltn.school_hrm.module.attendance.dto.response.EmployeeShiftAssignmentResponse;
 import com.kltn.school_hrm.module.attendance.service.EmployeeShiftAssignmentService;
 
@@ -40,6 +42,20 @@ public class EmployeeShiftAssignmentController {
             @Valid @RequestBody AssignShiftRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(shiftAssignmentService.assign(request), "Phân công ca làm việc thành công"));
+    }
+
+    /** POST /api/v1/shift-assignments/bulk — Phân ca hàng loạt theo Nhân viên hoặc theo Chức vụ */
+    @PostMapping("/bulk")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS', 'HEAD_OF_DEPARTMENT')")
+    public ResponseEntity<ApiResponse<BulkAssignShiftResponse>> assignBulk(
+            @Valid @RequestBody BulkAssignShiftRequest request) {
+        BulkAssignShiftResponse res = shiftAssignmentService.assignBulk(request);
+        String msg = String.format("Đã tạo %d phân ca cho %d nhân viên%s",
+                res.getCreatedCount(),
+                res.getTargetEmployees(),
+                res.getSkippedCount() > 0 ? " (bỏ qua " + res.getSkippedCount() + " lịch trùng)" : "");
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(res, msg));
     }
 
     /** PUT /api/v1/shift-assignments/{id}/change-shift — Đổi ca làm việc (đóng ca cũ, tạo ca mới) */

@@ -121,6 +121,69 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- PHẦN 2: PHÂN CÔNG CA LÀM VIỆC CHO NHÂN VIÊN / CHỨC VỤ -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-3">
+                    <div>
+                        <h5 class="m-0 fw-bold"><i class="bi bi-people-fill text-primary me-2"></i>Phân công Ca làm việc cho Nhân viên</h5>
+                        <div class="small text-muted">Ánh xạ nhân viên với ca làm việc theo từng thứ trong tuần để hệ thống tự động tính đi trễ / về sớm.</div>
+                    </div>
+                    <button class="btn btn-sm btn-success fw-semibold" onclick="openAssignShiftModal()">
+                        <i class="bi bi-calendar-plus me-1"></i> Phân ca (Theo người / Chức vụ)
+                    </button>
+                </div>
+
+                <div class="card shadow-sm border-0 mb-3">
+                    <div class="card-body py-2">
+                        <div class="row g-2 align-items-center">
+                            <div class="col-md-4">
+                                <select id="filter-asg-employee" class="form-select form-select-sm" onchange="renderShiftAssignments()">
+                                    <option value="">-- Tất cả nhân viên --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <select id="filter-asg-position" class="form-select form-select-sm" onchange="renderShiftAssignments()">
+                                    <option value="">-- Tất cả chức vụ --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <select id="filter-asg-shift" class="form-select form-select-sm" onchange="renderShiftAssignments()">
+                                    <option value="">-- Tất cả ca làm việc --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 text-end">
+                                <button class="btn btn-sm btn-outline-secondary w-100" onclick="loadShiftAssignments()">
+                                    <i class="bi bi-arrow-clockwise me-1"></i> Làm mới
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card shadow-sm border-0">
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Nhân viên</th>
+                                        <th>Chức vụ</th>
+                                        <th>Ca làm việc</th>
+                                        <th>Thứ áp dụng</th>
+                                        <th>Hiệu lực</th>
+                                        <th>Trạng thái</th>
+                                        <th class="text-end pe-4">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="shift-assignments-table-body">
+                                    <tr>
+                                        <td colspan="7" class="text-center py-4 text-muted">Đang tải danh sách phân ca...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- TAB 3: LEGACY MANUAL CHECK-IN/OUT -->
@@ -441,6 +504,151 @@
             </div>
         </div>
 
+        <!-- Modal: Phân công Ca làm việc (Theo Nhân viên hoặc Theo Chức vụ) -->
+        <div class="modal fade" id="assignShiftModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold"><i class="bi bi-calendar-plus text-success me-2"></i>Phân công Ca làm việc</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="assignShiftForm">
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small">Phạm vi phân ca *</label>
+                                <div class="btn-group w-100" role="group">
+                                    <input type="radio" class="btn-check" name="assignMode" id="assignModeEmployee" value="EMPLOYEE" checked onchange="onAssignModeChange()">
+                                    <label class="btn btn-outline-primary btn-sm" for="assignModeEmployee"><i class="bi bi-person me-1"></i>Theo Nhân viên</label>
+                                    <input type="radio" class="btn-check" name="assignMode" id="assignModePosition" value="POSITION" onchange="onAssignModeChange()">
+                                    <label class="btn btn-outline-primary btn-sm" for="assignModePosition"><i class="bi bi-briefcase me-1"></i>Theo Chức vụ (Hàng loạt)</label>
+                                </div>
+                            </div>
+
+                            <div class="mb-3" id="assign-employee-group">
+                                <label class="form-label required small fw-semibold">Chọn Nhân viên *</label>
+                                <select id="assign-employeeId" class="form-select">
+                                    <option value="">-- Chọn nhân viên --</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-3 d-none" id="assign-position-group">
+                                <label class="form-label required small fw-semibold">Chọn Chức vụ *</label>
+                                <select id="assign-positionId" class="form-select">
+                                    <option value="">-- Chọn chức vụ --</option>
+                                </select>
+                                <div class="form-text small">Áp dụng cho toàn bộ nhân viên đang làm việc thuộc chức vụ này.</div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label required small fw-semibold">Ca làm việc *</label>
+                                <select id="assign-shiftId" class="form-select" required>
+                                    <option value="">-- Chọn ca làm việc đang hoạt động --</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <label class="form-label required small fw-semibold m-0">Thứ áp dụng trong tuần *</label>
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-outline-secondary py-0 px-2" onclick="selectAssignDays('MON_FRI')">T2-T6</button>
+                                        <button type="button" class="btn btn-outline-secondary py-0 px-2" onclick="selectAssignDays('MON_SAT')">T2-T7</button>
+                                        <button type="button" class="btn btn-outline-secondary py-0 px-2" onclick="selectAssignDays('ALL')">Cả tuần</button>
+                                    </div>
+                                </div>
+                                <div class="d-flex flex-wrap gap-2 p-2 bg-light rounded border">
+                                    <div class="form-check form-check-inline m-0"><input class="form-check-input assign-day-cb" type="checkbox" id="day-MON" value="MONDAY" checked><label class="form-check-label small" for="day-MON">Thứ 2</label></div>
+                                    <div class="form-check form-check-inline m-0"><input class="form-check-input assign-day-cb" type="checkbox" id="day-TUE" value="TUESDAY" checked><label class="form-check-label small" for="day-TUE">Thứ 3</label></div>
+                                    <div class="form-check form-check-inline m-0"><input class="form-check-input assign-day-cb" type="checkbox" id="day-WED" value="WEDNESDAY" checked><label class="form-check-label small" for="day-WED">Thứ 4</label></div>
+                                    <div class="form-check form-check-inline m-0"><input class="form-check-input assign-day-cb" type="checkbox" id="day-THU" value="THURSDAY" checked><label class="form-check-label small" for="day-THU">Thứ 5</label></div>
+                                    <div class="form-check form-check-inline m-0"><input class="form-check-input assign-day-cb" type="checkbox" id="day-FRI" value="FRIDAY" checked><label class="form-check-label small" for="day-FRI">Thứ 6</label></div>
+                                    <div class="form-check form-check-inline m-0"><input class="form-check-input assign-day-cb" type="checkbox" id="day-SAT" value="SATURDAY"><label class="form-check-label small" for="day-SAT">Thứ 7</label></div>
+                                    <div class="form-check form-check-inline m-0"><input class="form-check-input assign-day-cb" type="checkbox" id="day-SUN" value="SUNDAY"><label class="form-check-label small" for="day-SUN">CN</label></div>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-6">
+                                    <label class="form-label required small fw-semibold">Áp dụng từ ngày *</label>
+                                    <input type="date" id="assign-effectiveFrom" class="form-control" required>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold">Đến ngày (tùy chọn)</label>
+                                    <input type="date" id="assign-effectiveTo" class="form-control">
+                                </div>
+                            </div>
+
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="assign-overwriteOverlaps">
+                                <label class="form-check-label small" for="assign-overwriteOverlaps">
+                                    Ghi đè (tự động đóng phân ca cũ) nếu nhân viên đã có ca trùng ngày/thứ
+                                </label>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                        <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="submitBulkAssignShift()">
+                            <i class="bi bi-check-lg me-1"></i> Lưu phân ca
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Đổi Ca làm việc -->
+        <div class="modal fade" id="changeShiftModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold">Đổi Ca làm việc</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" id="change-asg-id">
+                        <div class="alert alert-light border small mb-3" id="change-asg-info"></div>
+                        <div class="mb-3">
+                            <label class="form-label required small fw-semibold">Ca làm việc mới *</label>
+                            <select id="change-newShiftId" class="form-select" required>
+                                <option value="">-- Chọn ca mới --</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label required small fw-semibold">Áp dụng từ ngày *</label>
+                            <input type="date" id="change-effectiveFrom" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="submitChangeShift()">Xác nhận đổi ca</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Kết thúc Phân ca -->
+        <div class="modal fade" id="endAssignmentModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-sm modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold">Kết thúc Phân ca</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" id="end-asg-id">
+                        <div class="small text-muted mb-2" id="end-asg-info"></div>
+                        <div class="mb-2">
+                            <label class="form-label required small fw-semibold">Ngày kết thúc hiệu lực *</label>
+                            <input type="date" id="end-effectiveTo" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Hủy</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="submitEndAssignment()">Kết thúc</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Add / Edit Attendance Legacy Modal -->
         <div class="modal fade" id="attendanceModal" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
@@ -517,12 +725,15 @@
     <div th:fragment="scripts">
         <script>
             let employeeList = [];
+            let positionList = [];
+            let shiftList = [];
+            let shiftAssignmentList = [];
             let cachedRecords = [];
 
             document.addEventListener('DOMContentLoaded', async () => {
                 setRecordToday();
                 setLegacyToday();
-                await loadEmployees();
+                await Promise.all([loadEmployees(), loadPositions()]);
                 loadAttendanceRecords();
             });
 
@@ -545,13 +756,19 @@
                         const sel1 = document.getElementById('att-employeeId');
                         const sel2 = document.getElementById('reagg-employeeId');
                         const sel3 = document.getElementById('sim-face-employee');
+                        const sel4 = document.getElementById('assign-employeeId');
+                        const sel5 = document.getElementById('filter-asg-employee');
                         sel1.innerHTML = '<option value="">-- Chọn nhân sự --</option>';
                         sel2.innerHTML = '<option value="">-- Chọn nhân sự --</option>';
                         if (sel3) sel3.innerHTML = '<option value="">-- Chọn nhân viên để quét khuôn mặt --</option>';
+                        if (sel4) sel4.innerHTML = '<option value="">-- Chọn nhân viên --</option>';
+                        if (sel5) sel5.innerHTML = '<option value="">-- Tất cả nhân viên --</option>';
                         employeeList.forEach(emp => {
                             const opt = `<option value="${emp.id}">${emp.fullName} (${emp.employeeCode})</option>`;
                             sel1.innerHTML += opt;
                             sel2.innerHTML += opt;
+                            if (sel4) sel4.innerHTML += opt;
+                            if (sel5) sel5.innerHTML += opt;
                             if (sel3) {
                                 const deptName = emp.department ? ` - ${emp.department.name}` : '';
                                 sel3.innerHTML += `<option value="${emp.employeeCode}" data-name="${emp.fullName}">${emp.fullName} (${emp.employeeCode}${deptName})</option>`;
@@ -565,6 +782,24 @@
                     }
                 } catch (e) {
                     console.error('Error loading employees', e);
+                }
+            }
+
+            async function loadPositions() {
+                try {
+                    const res = await fetchApi('/api/v1/positions');
+                    positionList = (res && res.data) ? res.data : [];
+                    const selAssign = document.getElementById('assign-positionId');
+                    const selFilter = document.getElementById('filter-asg-position');
+                    if (selAssign) selAssign.innerHTML = '<option value="">-- Chọn chức vụ --</option>';
+                    if (selFilter) selFilter.innerHTML = '<option value="">-- Tất cả chức vụ --</option>';
+                    positionList.forEach(p => {
+                        const opt = `<option value="${p.id}">${p.name} (${p.code})</option>`;
+                        if (selAssign) selAssign.innerHTML += opt;
+                        if (selFilter) selFilter.innerHTML += opt;
+                    });
+                } catch (e) {
+                    console.error('Error loading positions', e);
                 }
             }
 
@@ -687,8 +922,11 @@
                 try {
                     const res = await fetchApi('/api/v1/shifts');
                     const shifts = res.data || [];
+                    shiftList = shifts;
+                    populateShiftDropdowns();
                     if (shifts.length === 0) {
                         tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Chưa có ca làm việc nào</td></tr>';
+                        loadShiftAssignments();
                         return;
                     }
 
@@ -718,6 +956,236 @@
                 } catch (e) {
                     console.error('Error loading shifts', e);
                     tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-danger">Có lỗi khi tải danh mục ca</td></tr>';
+                }
+                loadShiftAssignments();
+            }
+
+            function populateShiftDropdowns() {
+                const activeShifts = shiftList.filter(s => (s.isActive !== undefined ? s.isActive : s.active));
+                const selAssign = document.getElementById('assign-shiftId');
+                const selChange = document.getElementById('change-newShiftId');
+                const selFilter = document.getElementById('filter-asg-shift');
+                if (selAssign) {
+                    selAssign.innerHTML = '<option value="">-- Chọn ca làm việc đang hoạt động --</option>' +
+                        activeShifts.map(s => `<option value="${s.id}">${s.name} (${s.code}: ${formatTime(s.startTime)} - ${formatTime(s.endTime)})</option>`).join('');
+                }
+                if (selChange) {
+                    selChange.innerHTML = '<option value="">-- Chọn ca mới --</option>' +
+                        activeShifts.map(s => `<option value="${s.id}">${s.name} (${s.code}: ${formatTime(s.startTime)} - ${formatTime(s.endTime)})</option>`).join('');
+                }
+                if (selFilter) {
+                    const prev = selFilter.value;
+                    selFilter.innerHTML = '<option value="">-- Tất cả ca làm việc --</option>' +
+                        shiftList.map(s => `<option value="${s.id}">${s.name} (${s.code})</option>`).join('');
+                    selFilter.value = prev;
+                }
+            }
+
+            const DAY_OF_WEEK_LABELS = {
+                MONDAY: 'Thứ 2',
+                TUESDAY: 'Thứ 3',
+                WEDNESDAY: 'Thứ 4',
+                THURSDAY: 'Thứ 5',
+                FRIDAY: 'Thứ 6',
+                SATURDAY: 'Thứ 7',
+                SUNDAY: 'Chủ nhật'
+            };
+
+            async function loadShiftAssignments() {
+                const tbody = document.getElementById('shift-assignments-table-body');
+                if (!tbody) return;
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Đang tải danh sách phân ca...</td></tr>';
+                try {
+                    const res = await fetchApi('/api/v1/shift-assignments');
+                    shiftAssignmentList = (res && res.data) ? res.data : [];
+                    renderShiftAssignments();
+                } catch (e) {
+                    console.error('Error loading shift assignments', e);
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">Không thể tải danh sách phân ca</td></tr>';
+                }
+            }
+
+            function renderShiftAssignments() {
+                const tbody = document.getElementById('shift-assignments-table-body');
+                if (!tbody) return;
+
+                const empFilter = document.getElementById('filter-asg-employee')?.value || '';
+                const posFilter = document.getElementById('filter-asg-position')?.value || '';
+                const shiftFilter = document.getElementById('filter-asg-shift')?.value || '';
+
+                const filtered = shiftAssignmentList.filter(a => {
+                    if (empFilter && String(a.employeeId) !== empFilter) return false;
+                    if (posFilter && String(a.positionId || '') !== posFilter) return false;
+                    if (shiftFilter && String(a.shiftId) !== shiftFilter) return false;
+                    return true;
+                });
+
+                if (filtered.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Chưa có phân công ca làm việc nào phù hợp.</td></tr>';
+                    return;
+                }
+
+                const todayStr = new Date().toISOString().split('T')[0];
+                tbody.innerHTML = filtered.map(a => {
+                    const isEnded = !a.active || (a.effectiveTo && a.effectiveTo < todayStr);
+                    const dayLabel = DAY_OF_WEEK_LABELS[a.dayOfWeek] || a.dayOfWeek;
+                    const effRange = `${formatDate(a.effectiveFrom)} → ${a.effectiveTo ? formatDate(a.effectiveTo) : '<span class="text-success">Vô thời hạn</span>'}`;
+                    const infoEsc = `${a.employeeName} (${dayLabel})`.replace(/'/g, "\\'");
+                    return `
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">${a.employeeName}</div>
+                                <div class="small text-muted font-monospace">${a.employeeCode}</div>
+                            </td>
+                            <td><span class="badge bg-light text-dark border">${a.positionName || '--'}</span></td>
+                            <td>
+                                <div class="fw-semibold text-primary">${a.shiftName} <span class="badge bg-light text-dark border">${a.shiftCode}</span></div>
+                                <div class="small text-muted">${formatTime(a.startTime)} - ${formatTime(a.endTime)}</div>
+                            </td>
+                            <td><span class="badge bg-info bg-opacity-10 text-info border border-info-subtle">${dayLabel}</span></td>
+                            <td class="small">${effRange}</td>
+                            <td>${isEnded ? '<span class="badge bg-secondary">Đã kết thúc</span>' : '<span class="badge bg-success">Đang áp dụng</span>'}</td>
+                            <td class="text-end pe-4">
+                                ${!isEnded ? `
+                                    <button class="btn btn-sm btn-outline-primary me-1" onclick="openChangeShiftModal(${a.id}, '${infoEsc}', ${a.shiftId})" title="Đổi ca làm việc">
+                                        <i class="bi bi-arrow-left-right"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" onclick="openEndAssignmentModal(${a.id}, '${infoEsc}')" title="Kết thúc phân ca">
+                                        <i class="bi bi-stop-circle"></i>
+                                    </button>
+                                ` : '<span class="text-muted small">--</span>'}
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            function openAssignShiftModal() {
+                document.getElementById('assignShiftForm').reset();
+                document.getElementById('assignModeEmployee').checked = true;
+                onAssignModeChange();
+                selectAssignDays('MON_FRI');
+                document.getElementById('assign-effectiveFrom').value = new Date().toISOString().split('T')[0];
+                populateShiftDropdowns();
+                openModal('assignShiftModal');
+            }
+
+            function onAssignModeChange() {
+                const isPosition = document.getElementById('assignModePosition').checked;
+                document.getElementById('assign-employee-group').classList.toggle('d-none', isPosition);
+                document.getElementById('assign-position-group').classList.toggle('d-none', !isPosition);
+            }
+
+            function selectAssignDays(preset) {
+                const presets = {
+                    MON_FRI: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'],
+                    MON_SAT: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'],
+                    ALL: ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']
+                };
+                const target = presets[preset] || [];
+                document.querySelectorAll('.assign-day-cb').forEach(cb => {
+                    cb.checked = target.includes(cb.value);
+                });
+            }
+
+            async function submitBulkAssignShift() {
+                const isPosition = document.getElementById('assignModePosition').checked;
+                const employeeId = !isPosition ? document.getElementById('assign-employeeId').value : '';
+                const positionId = isPosition ? document.getElementById('assign-positionId').value : '';
+                const shiftId = document.getElementById('assign-shiftId').value;
+                const effectiveFrom = document.getElementById('assign-effectiveFrom').value;
+                const effectiveTo = document.getElementById('assign-effectiveTo').value || null;
+                const overwriteOverlaps = document.getElementById('assign-overwriteOverlaps').checked;
+                const daysOfWeek = Array.from(document.querySelectorAll('.assign-day-cb:checked')).map(cb => cb.value);
+
+                if (!isPosition && !employeeId) {
+                    showAlert('Vui lòng chọn nhân viên cần phân ca!', 'warning');
+                    return;
+                }
+                if (isPosition && !positionId) {
+                    showAlert('Vui lòng chọn chức vụ cần phân ca!', 'warning');
+                    return;
+                }
+                if (!shiftId || !effectiveFrom || daysOfWeek.length === 0) {
+                    showAlert('Vui lòng chọn đầy đủ ca làm việc, thứ áp dụng và ngày bắt đầu!', 'warning');
+                    return;
+                }
+
+                try {
+                    const res = await fetchApi('/api/v1/shift-assignments/bulk', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            employeeId: employeeId ? Number(employeeId) : null,
+                            positionId: positionId ? Number(positionId) : null,
+                            shiftId: Number(shiftId),
+                            effectiveFrom,
+                            effectiveTo,
+                            daysOfWeek,
+                            overwriteOverlaps
+                        })
+                    });
+                    closeModal('assignShiftModal');
+                    showAlert((res && res.message) || 'Phân công ca làm việc thành công!', 'success');
+                    loadShiftAssignments();
+                } catch (e) {
+                    console.error('Bulk assign shift error', e);
+                }
+            }
+
+            function openChangeShiftModal(id, infoText, currentShiftId) {
+                document.getElementById('change-asg-id').value = id;
+                document.getElementById('change-asg-info').textContent = `Đổi ca cho: ${infoText}`;
+                document.getElementById('change-effectiveFrom').value = new Date().toISOString().split('T')[0];
+                populateShiftDropdowns();
+                document.getElementById('change-newShiftId').value = currentShiftId || '';
+                openModal('changeShiftModal');
+            }
+
+            async function submitChangeShift() {
+                const id = document.getElementById('change-asg-id').value;
+                const newShiftId = document.getElementById('change-newShiftId').value;
+                const effectiveFrom = document.getElementById('change-effectiveFrom').value;
+                if (!newShiftId || !effectiveFrom) {
+                    showAlert('Vui lòng chọn ca mới và ngày áp dụng!', 'warning');
+                    return;
+                }
+                try {
+                    await fetchApi(`/api/v1/shift-assignments/${id}/change-shift`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ newShiftId: Number(newShiftId), effectiveFrom })
+                    });
+                    closeModal('changeShiftModal');
+                    showAlert('Đổi ca làm việc thành công!', 'success');
+                    loadShiftAssignments();
+                } catch (e) {
+                    console.error('Change shift error', e);
+                }
+            }
+
+            function openEndAssignmentModal(id, infoText) {
+                document.getElementById('end-asg-id').value = id;
+                document.getElementById('end-asg-info').textContent = `Kết thúc phân ca của: ${infoText}`;
+                document.getElementById('end-effectiveTo').value = new Date().toISOString().split('T')[0];
+                openModal('endAssignmentModal');
+            }
+
+            async function submitEndAssignment() {
+                const id = document.getElementById('end-asg-id').value;
+                const effectiveTo = document.getElementById('end-effectiveTo').value;
+                if (!effectiveTo) {
+                    showAlert('Vui lòng chọn ngày kết thúc!', 'warning');
+                    return;
+                }
+                try {
+                    await fetchApi(`/api/v1/shift-assignments/${id}/end`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ effectiveTo })
+                    });
+                    closeModal('endAssignmentModal');
+                    showAlert('Đã kết thúc phân công ca!', 'success');
+                    loadShiftAssignments();
+                } catch (e) {
+                    console.error('End assignment error', e);
                 }
             }
 

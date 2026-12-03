@@ -1,20 +1,27 @@
 package com.kltn.school_hrm.module.attendance.service.implement;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.kltn.school_hrm.module.attendance.dto.request.AssignShiftRequest;
+import com.kltn.school_hrm.module.attendance.dto.request.BulkAssignShiftRequest;
 import com.kltn.school_hrm.module.attendance.dto.request.ChangeShiftRequest;
 import com.kltn.school_hrm.module.attendance.dto.request.EndAssignmentRequest;
+import com.kltn.school_hrm.module.attendance.dto.response.BulkAssignShiftResponse;
 import com.kltn.school_hrm.module.attendance.dto.response.EmployeeShiftAssignmentResponse;
 import com.kltn.school_hrm.module.attendance.entity.EmployeeShiftAssignment;
 import com.kltn.school_hrm.module.attendance.entity.Shift;
 import com.kltn.school_hrm.module.employee.entity.Employee;
+import com.kltn.school_hrm.shared.enums.Enums.EmployeeStatus;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.shared.exception.custom.ResourceNotFoundException;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
@@ -78,6 +85,85 @@ public class EmployeeShiftAssignmentServiceImpl implements EmployeeShiftAssignme
                 .build();
 
         return mapToResponse(assignmentRepository.save(assignment));
+    }
+
+    @Override
+    public BulkAssignShiftResponse assignBulk(BulkAssignShiftRequest request) {
+        if (request.getEmployeeId() == null && request.getPositionId() == null) {
+            throw new BusinessException("Vui lòng chọn Nhân viên hoặc Chức vụ để phân ca.");
+        }
+        if (request.getEffectiveTo() != null && request.getEffectiveFrom().isAfter(request.getEffectiveTo())) {
+            throw new BusinessException("Ngày bắt đầu (effectiveFrom) phải trước hoặc bằng ngày kết thúc (effectiveTo).");
+        }
+
+        Shift shift = shiftRepository.findById(request.getShiftId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy ca làm việc với ID: " + request.getShiftId()));
+        if (!Boolean.TRUE.equals(shift.getIsActive())) {
+            throw new BusinessException("Ca làm việc hiện đang tạm ngưng (inactive), không thể phân công.");
+        }
+
+        List<Employee> targetEmployees;
+        if (request.getEmployeeId() != null) {
+            Employee emp = employeeRepository.findById(request.getEmployeeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên với ID: " + request.getEmployeeId()));
+            targetEmployees = List.of(emp);
+        } else {
+            targetEmployees = employeeRepository.findByPositionId(request.getPositionId()).stream()
+                    .filter(e -> e.getStatus() != EmployeeStatus.RESIGNED && e.getStatus() != EmployeeStatus.RETIRED)
+                    .collect(Collectors.toList());
+            if (targetEmployees.isEmpty()) {
+                throw new BusinessException("Không có nhân viên đang làm việc nào thuộc chức vụ đã chọn.");
+            }
+        }
+
+        Set<DayOfWeek> uniqueDays = new LinkedHashSet<>(request.getDaysOfWeek());
+        boolean overwrite = Boolean.TRUE.equals(request.getOverwriteOverlaps());
+
+        List<EmployeeShiftAssignmentResponse> created = new ArrayList<>();
+        List<String> skippedReasons = new ArrayList<>();
+
+        for (Employee employee : targetEmployees) {
+            for (DayOfWeek day : uniqueDays) {
+                List<EmployeeShiftAssignment> overlaps = assignmentRepository.findOverlappingAssignments(
+                        employee.getId(), day, request.getEffectiveFrom(), request.getEffectiveTo());
+
+                if (!overlaps.isEmpty()) {
+                    if (!overwrite) {
+                        skippedReasons.add(employee.getFullName() + " (" + employee.getEmployeeCode() + ") - " + day + ": đã có phân ca trùng lịch");
+                        continue;
+                    }
+                    // Đóng hoặc vô hiệu hóa các phân ca trùng lịch trước khi tạo mới
+                    LocalDate closeDate = request.getEffectiveFrom().minusDays(1);
+                    for (EmployeeShiftAssignment old : overlaps) {
+                        if (closeDate.isBefore(old.getEffectiveFrom())) {
+                            old.setActive(false);
+                            old.setEffectiveTo(old.getEffectiveFrom());
+                        } else {
+                            old.setEffectiveTo(closeDate);
+                        }
+                    }
+                    assignmentRepository.saveAll(overlaps);
+                }
+
+                EmployeeShiftAssignment saved = assignmentRepository.save(EmployeeShiftAssignment.builder()
+                        .employee(employee)
+                        .shift(shift)
+                        .effectiveFrom(request.getEffectiveFrom())
+                        .effectiveTo(request.getEffectiveTo())
+                        .dayOfWeek(day)
+                        .active(true)
+                        .build());
+                created.add(mapToResponse(saved));
+            }
+        }
+
+        return BulkAssignShiftResponse.builder()
+                .targetEmployees(targetEmployees.size())
+                .createdCount(created.size())
+                .skippedCount(skippedReasons.size())
+                .skippedReasons(skippedReasons)
+                .assignments(created)
+                .build();
     }
 
     @Override
@@ -183,6 +269,8 @@ public class EmployeeShiftAssignmentServiceImpl implements EmployeeShiftAssignme
                 .employeeId(esa.getEmployee().getId())
                 .employeeCode(esa.getEmployee().getEmployeeCode())
                 .employeeName(esa.getEmployee().getFullName())
+                .positionId(esa.getEmployee().getPosition() != null ? esa.getEmployee().getPosition().getId() : null)
+                .positionName(esa.getEmployee().getPosition() != null ? esa.getEmployee().getPosition().getName() : null)
                 .shiftId(esa.getShift().getId())
                 .shiftCode(esa.getShift().getCode())
                 .shiftName(esa.getShift().getName())

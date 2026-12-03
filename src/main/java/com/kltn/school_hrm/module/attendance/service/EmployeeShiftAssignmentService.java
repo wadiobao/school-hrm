@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.Optional;
 
 import com.kltn.school_hrm.module.attendance.dto.request.AssignShiftRequest;
+import com.kltn.school_hrm.module.attendance.dto.request.BulkAssignShiftRequest;
 import com.kltn.school_hrm.module.attendance.dto.request.ChangeShiftRequest;
 import com.kltn.school_hrm.module.attendance.dto.request.EndAssignmentRequest;
+import com.kltn.school_hrm.module.attendance.dto.response.BulkAssignShiftResponse;
 import com.kltn.school_hrm.module.attendance.dto.response.EmployeeShiftAssignmentResponse;
 
 /**
@@ -19,6 +21,11 @@ public interface EmployeeShiftAssignmentService {
      * Phân công ca làm việc mới cho nhân viên.
      */
     EmployeeShiftAssignmentResponse assign(AssignShiftRequest request);
+
+    /**
+     * Phân công ca làm việc hàng loạt theo 1 nhân viên (nhiều thứ) hoặc theo toàn bộ nhân viên thuộc 1 chức vụ.
+     */
+    BulkAssignShiftResponse assignBulk(BulkAssignShiftRequest request);
 
     /**
      * Thay đổi ca làm việc: Đóng ca cũ và tạo ca mới để bảo toàn lịch sử.

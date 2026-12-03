@@ -23,6 +23,8 @@ public class EmployeeShiftAssignmentResponse {
     private Long employeeId;
     private String employeeCode;
     private String employeeName;
+    private Long positionId;
+    private String positionName;
 
     // Shift info
     private Long shiftId;

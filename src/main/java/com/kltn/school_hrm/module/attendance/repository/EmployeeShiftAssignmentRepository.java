@@ -82,12 +82,31 @@ public interface EmployeeShiftAssignmentRepository extends JpaRepository<Employe
     List<EmployeeShiftAssignment> findAllByEmployeeId(@Param("employeeId") Long employeeId);
 
     /**
-     * Lấy danh sách tất cả phân ca cùng Shift & Employee.
+     * Lấy danh sách các phân công ca đang bị trùng thời gian (dùng khi chọn ghi đè phân ca).
+     */
+    @Query("""
+        SELECT esa FROM EmployeeShiftAssignment esa
+        WHERE esa.active = true
+          AND esa.employee.id = :employeeId
+          AND esa.dayOfWeek = :dayOfWeek
+          AND (esa.effectiveTo IS NULL OR :newFrom <= esa.effectiveTo)
+          AND (:newTo IS NULL OR esa.effectiveFrom <= :newTo)
+    """)
+    List<EmployeeShiftAssignment> findOverlappingAssignments(
+        @Param("employeeId") Long employeeId,
+        @Param("dayOfWeek") DayOfWeek dayOfWeek,
+        @Param("newFrom") LocalDate newFrom,
+        @Param("newTo") LocalDate newTo
+    );
+
+    /**
+     * Lấy danh sách tất cả phân ca cùng Shift & Employee (kèm Position).
      */
     @Query("""
         SELECT esa FROM EmployeeShiftAssignment esa
         JOIN FETCH esa.shift s
         JOIN FETCH esa.employee e
+        LEFT JOIN FETCH e.position p
         ORDER BY esa.id DESC
     """)
     List<EmployeeShiftAssignment> findAllWithDetails();
