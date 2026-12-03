@@ -1171,7 +1171,7 @@
                 
                 // Mặc định số tiền thanh toán là số tiền còn lại
                 document.getElementById('pp-amount').value = remaining > 0 ? remaining : '';
-                document.getElementById('pp-date').value = new Date().toISOString().split('T')[0];
+                document.getElementById('pp-date').value = getLocalDateIso();
                 document.getElementById('pp-reference').value = '';
                 document.getElementById('pp-note').value = '';
                 document.getElementById('pp-form-card').style.display = 'block';

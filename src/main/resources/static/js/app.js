@@ -101,6 +101,14 @@ function formatTime(timeStr) {
     return timeStr.substring(0, 5);
 }
 
+// Lấy ngày hiện tại theo múi giờ máy local (YYYY-MM-DD), tránh lệch ngày do UTC của toISOString()
+function getLocalDateIso(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
 // Global modal helpers
 function openModal(modalId) {
     const modalEl = document.getElementById(modalId);

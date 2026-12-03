@@ -358,7 +358,7 @@
 
             function openAddLogModal() {
                 document.getElementById('logForm').reset();
-                document.getElementById('log-date').value = new Date().toISOString().split('T')[0];
+                document.getElementById('log-date').value = getLocalDateIso();
                 openModal('logModal');
             }
 

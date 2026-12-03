@@ -45,7 +45,7 @@
                                 <input type="date" id="record-toDate" class="form-control form-control-sm">
                             </div>
                             <div class="col-md-6 d-flex align-items-end justify-content-end gap-2">
-                                <button class="btn btn-sm btn-outline-secondary" onclick="setRecordToday()">
+                                <button class="btn btn-sm btn-outline-secondary" onclick="setRecordToday(true)">
                                     <i class="bi bi-calendar2-day"></i> Hôm nay
                                 </button>
                                 <button class="btn btn-sm btn-primary" onclick="loadAttendanceRecords()">
@@ -198,7 +198,7 @@
                                 </div>
                             </div>
                             <div class="col-md-8 d-flex justify-content-end gap-2">
-                                <button class="btn btn-outline-secondary" onclick="setLegacyToday()">
+                                <button class="btn btn-outline-secondary" onclick="setLegacyToday(true)">
                                     <i class="bi bi-calendar2-day"></i> Hôm nay
                                 </button>
                                 <button class="btn btn-primary" data-roles="HR_MANAGER" onclick="openAddAttendanceModal()">
@@ -737,15 +737,17 @@
                 loadAttendanceRecords();
             });
 
-            function setRecordToday() {
-                const today = new Date().toISOString().split('T')[0];
+            function setRecordToday(autoLoad = false) {
+                const today = getLocalDateIso();
                 document.getElementById('record-fromDate').value = today;
                 document.getElementById('record-toDate').value = today;
+                if (autoLoad) loadAttendanceRecords();
             }
 
-            function setLegacyToday() {
-                const today = new Date().toISOString().split('T')[0];
+            function setLegacyToday(autoLoad = false) {
+                const today = getLocalDateIso();
                 document.getElementById('selected-workDate').value = today;
+                if (autoLoad) loadLegacyAttendances();
             }
 
             async function loadEmployees() {
@@ -1025,7 +1027,7 @@
                     return;
                 }
 
-                const todayStr = new Date().toISOString().split('T')[0];
+                const todayStr = getLocalDateIso();
                 tbody.innerHTML = filtered.map(a => {
                     const isEnded = !a.active || (a.effectiveTo && a.effectiveTo < todayStr);
                     const dayLabel = DAY_OF_WEEK_LABELS[a.dayOfWeek] || a.dayOfWeek;
@@ -1065,7 +1067,7 @@
                 document.getElementById('assignModeEmployee').checked = true;
                 onAssignModeChange();
                 selectAssignDays('MON_FRI');
-                document.getElementById('assign-effectiveFrom').value = new Date().toISOString().split('T')[0];
+                document.getElementById('assign-effectiveFrom').value = getLocalDateIso();
                 populateShiftDropdowns();
                 openModal('assignShiftModal');
             }
@@ -1135,7 +1137,7 @@
             function openChangeShiftModal(id, infoText, currentShiftId) {
                 document.getElementById('change-asg-id').value = id;
                 document.getElementById('change-asg-info').textContent = `Đổi ca cho: ${infoText}`;
-                document.getElementById('change-effectiveFrom').value = new Date().toISOString().split('T')[0];
+                document.getElementById('change-effectiveFrom').value = getLocalDateIso();
                 populateShiftDropdowns();
                 document.getElementById('change-newShiftId').value = currentShiftId || '';
                 openModal('changeShiftModal');
@@ -1165,7 +1167,7 @@
             function openEndAssignmentModal(id, infoText) {
                 document.getElementById('end-asg-id').value = id;
                 document.getElementById('end-asg-info').textContent = `Kết thúc phân ca của: ${infoText}`;
-                document.getElementById('end-effectiveTo').value = new Date().toISOString().split('T')[0];
+                document.getElementById('end-effectiveTo').value = getLocalDateIso();
                 openModal('endAssignmentModal');
             }
 
@@ -1438,7 +1440,7 @@
             }, 1000);
 
             async function onFaceCamTabOpened() {
-                const today = new Date().toISOString().split('T')[0];
+                const today = getLocalDateIso();
                 const customDateEl = document.getElementById('sim-custom-date');
                 if (customDateEl && !customDateEl.value) {
                     customDateEl.value = today;
@@ -1487,7 +1489,7 @@
 
             function buildSimulatedTimeFromScenario() {
                 const scenario = document.getElementById('sim-face-scenario').value;
-                const today = document.getElementById('record-fromDate')?.value || new Date().toISOString().split('T')[0];
+                const today = document.getElementById('record-fromDate')?.value || getLocalDateIso();
 
                 if (scenario === 'NOW') return null;
                 if (scenario === 'MORNING_ONTIME') return `${today}T06:55:10`;
@@ -1565,7 +1567,7 @@
                     return;
                 }
 
-                const today = document.getElementById('record-fromDate')?.value || new Date().toISOString().split('T')[0];
+                const today = document.getElementById('record-fromDate')?.value || getLocalDateIso();
                 const sampleEmployees = employeeList.slice(0, Math.min(8, employeeList.length));
                 const osdStatus = document.getElementById('ai-osd-status');
                 osdStatus.textContent = `DANG GIA LAP DIEM DANH HANG LOAT CHO ${sampleEmployees.length} GIAO VIEN...`;
