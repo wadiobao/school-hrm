@@ -1,6 +1,7 @@
 package com.kltn.school_hrm.module.attendance.service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import com.kltn.school_hrm.module.attendance.entity.AttendanceRecord;
 
@@ -22,4 +23,11 @@ public interface AttendanceAggregationService {
      * @return AttendanceRecord đã được tính toán và lưu
      */
     AttendanceRecord aggregate(Long employeeId, LocalDate workDate);
+
+    /**
+     * Xác định ngày nghiệp vụ (businessDate) cho một sự kiện chấm công.
+     * Nếu nhân viên có ca qua đêm (overNight=true) từ hôm qua kéo dài sang rạng sáng hôm nay
+     * và eventTime nằm trong khung kết thúc ca (+2 giờ buffer), trả về ngày hôm qua.
+     */
+    LocalDate resolveBusinessDate(Long employeeId, LocalDateTime eventTime);
 }

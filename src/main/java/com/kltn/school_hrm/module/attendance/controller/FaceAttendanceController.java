@@ -36,6 +36,7 @@ import com.kltn.school_hrm.module.attendance.entity.AttendanceRecord;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRawLogRepository;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRecordRepository;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRepository;
+import com.kltn.school_hrm.module.attendance.service.AttendanceAggregationService;
 import com.kltn.school_hrm.module.attendance.service.AttendanceRawLogService;
 import com.kltn.school_hrm.module.attendance.service.CameraSimulationLifecycleManager;
 import com.kltn.school_hrm.module.employee.entity.Employee;
@@ -75,6 +76,7 @@ public class FaceAttendanceController {
     private final EmployeeRepository employeeRepository;
     private final AttendanceRawLogRepository rawLogRepository;
     private final AttendanceRawLogService rawLogService;
+    private final AttendanceAggregationService aggregationService;
     private final AttendanceRecordRepository recordRepository;
     private final AttendanceRepository legacyAttendanceRepository;
     private final CameraSimulationLifecycleManager cameraSimulationLifecycleManager;
@@ -116,7 +118,7 @@ public class FaceAttendanceController {
         LocalDateTime eventTime = request.getSimulatedTime() != null
                 ? request.getSimulatedTime()
                 : LocalDateTime.now();
-        LocalDate workDate = eventTime.toLocalDate();
+        LocalDate workDate = aggregationService.resolveBusinessDate(employee.getId(), eventTime);
 
         // 1. Lấy danh sách raw logs của nhân viên trong ngày workDate
         List<AttendanceRawLog> todayLogs = rawLogRepository.findByEmployeeIdAndEventTimeBetween(

@@ -21,13 +21,13 @@ public class AttendanceCalculationServiceImpl implements AttendanceCalculationSe
             return absent();
         }
 
-        LocalDateTime expectedStart = record.getWorkDate().atTime(shift.getStartTime());
-        LocalDateTime expectedEnd = buildExpectedEnd(record.getWorkDate(), shift);
-        int graceMinutes = shift.getGraceMinutes() != null ? shift.getGraceMinutes() : 0;
-        LocalDateTime graceLimit = expectedStart.plusMinutes(graceMinutes);
-
         LocalDateTime firstCheckIn = record.getFirstCheckIn();
         LocalDateTime lastCheckOut = record.getLastCheckOut();
+
+        LocalDateTime expectedStart = buildExpectedStart(record.getWorkDate(), shift, firstCheckIn);
+        LocalDateTime expectedEnd = buildExpectedEnd(record.getWorkDate(), shift, firstCheckIn);
+        int graceMinutes = shift.getGraceMinutes() != null ? shift.getGraceMinutes() : 0;
+        LocalDateTime graceLimit = expectedStart.plusMinutes(graceMinutes);
 
         // Edge case: Cả IN và OUT đều không có -> ABSENT
         if (firstCheckIn == null && lastCheckOut == null) {
@@ -118,8 +118,8 @@ public class AttendanceCalculationServiceImpl implements AttendanceCalculationSe
         }
 
         return doCalculate(checkIn, checkOut,
-                attendance.getWorkDate().atTime(shift.getStartTime()),
-                buildExpectedEnd(attendance.getWorkDate(), shift),
+                buildExpectedStart(attendance.getWorkDate(), shift, checkIn),
+                buildExpectedEnd(attendance.getWorkDate(), shift, checkIn),
                 shift.getGraceMinutes(), shift.getBreakMinutes());
     }
 
@@ -173,8 +173,33 @@ public class AttendanceCalculationServiceImpl implements AttendanceCalculationSe
                 .build();
     }
 
-    private java.time.LocalDateTime buildExpectedEnd(java.time.LocalDate workDate, Shift shift) {
+    /**
+     * Kiểm tra xem check-in có rơi vào phần rạng sáng (sau 00:00, trước endTime + 2h) của ca qua đêm
+     * khi workDate đang là chính ngày check-in hay không.
+     */
+    private boolean isAfterMidnightOvernightTail(java.time.LocalDate workDate, Shift shift, LocalDateTime checkIn) {
+        if (!Boolean.TRUE.equals(shift.getOverNight()) || checkIn == null) {
+            return false;
+        }
+        if (!checkIn.toLocalDate().equals(workDate)) {
+            return false;
+        }
+        LocalDateTime morningCutoff = workDate.atTime(shift.getEndTime()).plusHours(2);
+        return !checkIn.isAfter(morningCutoff);
+    }
+
+    private LocalDateTime buildExpectedStart(java.time.LocalDate workDate, Shift shift, LocalDateTime checkIn) {
+        if (isAfterMidnightOvernightTail(workDate, shift, checkIn)) {
+            return workDate.minusDays(1).atTime(shift.getStartTime());
+        }
+        return workDate.atTime(shift.getStartTime());
+    }
+
+    private LocalDateTime buildExpectedEnd(java.time.LocalDate workDate, Shift shift, LocalDateTime checkIn) {
         if (Boolean.TRUE.equals(shift.getOverNight())) {
+            if (isAfterMidnightOvernightTail(workDate, shift, checkIn)) {
+                return workDate.atTime(shift.getEndTime());
+            }
             return workDate.plusDays(1).atTime(shift.getEndTime());
         }
         return workDate.atTime(shift.getEndTime());

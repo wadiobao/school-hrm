@@ -77,8 +77,8 @@ public class AttendanceRawLogServiceImpl implements AttendanceRawLogService {
         log.info("Raw log saved: employee={}, eventType={}, source={}, eventId={}",
                 employee.getId(), request.getEventType(), request.getSource(), eventId);
 
-        // 5. Trigger aggregation tự động ngay sau cả sự kiện IN và OUT để Bảng tổng hợp công hiển thị tức thời
-        LocalDate workDate = eventTime.toLocalDate();
+        // 5. Trigger aggregation tự động ngay sau cả sự kiện IN và OUT (hỗ trợ ca qua đêm qua resolveBusinessDate)
+        LocalDate workDate = aggregationService.resolveBusinessDate(employee.getId(), eventTime);
         aggregationService.aggregate(employee.getId(), workDate);
         log.info("Aggregation triggered: employee={}, eventType={}, workDate={}",
                 employee.getId(), request.getEventType(), workDate);

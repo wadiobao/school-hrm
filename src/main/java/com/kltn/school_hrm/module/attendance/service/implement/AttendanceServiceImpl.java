@@ -24,6 +24,7 @@ import com.kltn.school_hrm.shared.exception.custom.ResourceNotFoundException;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRepository;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.module.attendance.repository.EmployeeShiftAssignmentRepository;
+import com.kltn.school_hrm.module.attendance.service.AttendanceAggregationService;
 import com.kltn.school_hrm.module.attendance.service.AttendanceCalculationService;
 import com.kltn.school_hrm.module.attendance.service.AttendanceService;
 
@@ -38,6 +39,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final EmployeeRepository employeeRepository;
     private final EmployeeShiftAssignmentRepository assignmentRepository;
     private final AttendanceCalculationService calculationService;
+    private final AttendanceAggregationService aggregationService;
 
     @Override
     public AttendanceResponse checkIn(CheckInRequest request) {
@@ -46,7 +48,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên với ID: " + request.getEmployeeId()));
 
         LocalDateTime checkInTime = request.getCheckInTime() != null ? request.getCheckInTime() : LocalDateTime.now();
-        LocalDate workDate = checkInTime.toLocalDate();
+        LocalDate workDate = aggregationService.resolveBusinessDate(employee.getId(), checkInTime);
 
         // 2. Tìm ca làm việc hợp lệ áp dụng cho nhân viên trong ngày này (service.md)
         EmployeeShiftAssignment assignment = assignmentRepository.findApplicableAssignment(
@@ -93,7 +95,9 @@ public class AttendanceServiceImpl implements AttendanceService {
     @Override
     public AttendanceResponse checkOut(CheckOutRequest request) {
         LocalDateTime checkOutTime = request.getCheckOutTime() != null ? request.getCheckOutTime() : LocalDateTime.now();
-        LocalDate workDate = request.getWorkDate() != null ? request.getWorkDate() : checkOutTime.toLocalDate();
+        LocalDate workDate = request.getWorkDate() != null
+                ? request.getWorkDate()
+                : aggregationService.resolveBusinessDate(request.getEmployeeId(), checkOutTime);
 
         // 1. Tìm Attendance trong ngày của nhân viên
         Attendance attendance = attendanceRepository.findByEmployeeIdAndWorkDate(request.getEmployeeId(), workDate)

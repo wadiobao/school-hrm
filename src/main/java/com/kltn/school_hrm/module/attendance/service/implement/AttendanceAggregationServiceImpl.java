@@ -77,6 +77,14 @@ public class AttendanceAggregationServiceImpl implements AttendanceAggregationSe
         List<AttendanceRawLog> logs = rawLogRepository.findByEmployeeIdAndEventTimeBetween(
                 employeeId, windowStart, windowEnd);
 
+        // Fallback cho trường hợp ca qua đêm mới phân từ hôm nay nhưng nhân viên check-in lúc rạng sáng (00:00 -> endTime+2h)
+        if (logs.isEmpty() && assignment != null && assignment.getShift() != null
+                && Boolean.TRUE.equals(assignment.getShift().getOverNight())) {
+            LocalDateTime earlyStart = businessDate.atStartOfDay();
+            LocalDateTime earlyEnd = businessDate.atTime(assignment.getShift().getEndTime()).plusHours(2);
+            logs = rawLogRepository.findByEmployeeIdAndEventTimeBetween(employeeId, earlyStart, earlyEnd);
+        }
+
         if (logs.isEmpty()) {
             log.debug("Không có raw log nào cho employee={} businessDate={}", employeeId, businessDate);
             return null;
@@ -86,15 +94,13 @@ public class AttendanceAggregationServiceImpl implements AttendanceAggregationSe
         logs.sort(Comparator.comparing(AttendanceRawLog::getEventTime));
 
         // ── 3. Lấy AttendanceRecord hiện tại hoặc tạo mới ──────────────────
+        final Employee employeeForRecord = logs.get(0).getEmployee();
         AttendanceRecord record = recordRepository.findByEmployeeIdAndWorkDate(employeeId, businessDate)
-                .orElseGet(() -> {
-                    Employee emp = logs.get(0).getEmployee();
-                    return AttendanceRecord.builder()
-                            .employee(emp)
-                            .workDate(businessDate) // workDate = businessDate
-                            .sessions(new ArrayList<>())
-                            .build();
-                });
+                .orElseGet(() -> AttendanceRecord.builder()
+                        .employee(employeeForRecord)
+                        .workDate(businessDate) // workDate = businessDate
+                        .sessions(new ArrayList<>())
+                        .build());
 
         // Xóa sessions cũ (nếu có) để tính lại từ đầu
         if (record.getSessions() != null) {
@@ -179,6 +185,27 @@ public class AttendanceAggregationServiceImpl implements AttendanceAggregationSe
         }
 
         return recordRepository.save(record);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LocalDate resolveBusinessDate(Long employeeId, LocalDateTime eventTime) {
+        LocalDate eventDate = eventTime.toLocalDate();
+        LocalDate yesterday = eventDate.minusDays(1);
+
+        var yesterdayAssignment = assignmentRepository.findApplicableAssignment(
+                employeeId, yesterday.getDayOfWeek(), yesterday);
+
+        if (yesterdayAssignment.isPresent()
+                && yesterdayAssignment.get().getShift() != null
+                && Boolean.TRUE.equals(yesterdayAssignment.get().getShift().getOverNight())) {
+            Shift prevShift = yesterdayAssignment.get().getShift();
+            LocalDateTime prevWindowEnd = eventDate.atTime(prevShift.getEndTime()).plusHours(2);
+            if (!eventTime.isAfter(prevWindowEnd)) {
+                return yesterday;
+            }
+        }
+        return eventDate;
     }
 
     private AttendanceSession createSession(
