@@ -41,6 +41,9 @@ public interface AttendanceService {
     /** Lấy danh sách chấm công trong một ngày làm việc cụ thể. */
     List<AttendanceResponse> getAttendancesByDate(LocalDate workDate);
 
+    /** Lấy danh sách chấm công trong khoảng ngày [from, to]. */
+    List<AttendanceResponse> getAttendancesByDateRange(LocalDate from, LocalDate to);
+
     /** Xóa bản ghi chấm công. */
     void deleteAttendance(Long id);
 }

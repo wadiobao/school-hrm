@@ -22,6 +22,9 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
 
     @Query("""
         SELECT r FROM AttendanceRecord r
+        JOIN FETCH r.employee e
+        LEFT JOIN FETCH e.department
+        LEFT JOIN FETCH e.position
         WHERE r.employee.id = :employeeId
           AND r.workDate >= :from
           AND r.workDate <= :to
@@ -35,9 +38,12 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
 
     @Query("""
         SELECT r FROM AttendanceRecord r
+        JOIN FETCH r.employee e
+        LEFT JOIN FETCH e.department
+        LEFT JOIN FETCH e.position
         WHERE r.workDate >= :from
           AND r.workDate <= :to
-        ORDER BY r.employee.id ASC, r.workDate ASC
+        ORDER BY e.id ASC, r.workDate ASC
         """)
     List<AttendanceRecord> findByWorkDateBetween(
         @Param("from") LocalDate from,

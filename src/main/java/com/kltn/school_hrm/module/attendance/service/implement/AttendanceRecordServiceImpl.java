@@ -139,11 +139,16 @@ public class AttendanceRecordServiceImpl implements AttendanceRecordService {
                     .collect(Collectors.toList());
         }
 
+        Employee emp = record.getEmployee();
         return AttendanceRecordResponse.builder()
                 .id(record.getId())
-                .employeeId(record.getEmployee().getId())
-                .employeeCode(record.getEmployee().getEmployeeCode())
-                .employeeName(record.getEmployee().getFullName())
+                .employeeId(emp.getId())
+                .employeeCode(emp.getEmployeeCode())
+                .employeeName(emp.getFullName())
+                .departmentId(emp.getDepartment() != null ? emp.getDepartment().getId() : null)
+                .departmentName(emp.getDepartment() != null ? emp.getDepartment().getName() : null)
+                .positionId(emp.getPosition() != null ? emp.getPosition().getId() : null)
+                .positionName(emp.getPosition() != null ? emp.getPosition().getName() : null)
                 .workDate(record.getWorkDate())
                 .firstCheckIn(record.getFirstCheckIn())
                 .lastCheckOut(record.getLastCheckOut())

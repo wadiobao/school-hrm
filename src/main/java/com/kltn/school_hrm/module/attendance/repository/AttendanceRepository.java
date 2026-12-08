@@ -26,9 +26,25 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
     @Query("""
         SELECT a FROM Attendance a
         JOIN FETCH a.employee e
+        LEFT JOIN FETCH e.department
+        LEFT JOIN FETCH e.position
         WHERE a.workDate = :workDate
+        ORDER BY e.id ASC
     """)
     List<Attendance> findAllByWorkDateWithEmployee(@Param("workDate") LocalDate workDate);
+
+    @Query("""
+        SELECT a FROM Attendance a
+        JOIN FETCH a.employee e
+        LEFT JOIN FETCH e.department
+        LEFT JOIN FETCH e.position
+        WHERE a.workDate >= :from
+          AND a.workDate <= :to
+        ORDER BY a.workDate DESC, e.id ASC
+    """)
+    List<Attendance> findAllByWorkDateBetweenWithEmployee(
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
 
     /** Lấy tất cả bản ghi chấm công của nhân viên trong khoảng ngày (dùng tính lương) */
     List<Attendance> findByEmployeeIdAndWorkDateBetween(

@@ -20,6 +20,10 @@ public class AttendanceRecordResponse {
     private Long employeeId;
     private String employeeCode;
     private String employeeName;
+    private Long departmentId;
+    private String departmentName;
+    private Long positionId;
+    private String positionName;
     private LocalDate workDate;
     private LocalDateTime firstCheckIn;
     private LocalDateTime lastCheckOut;

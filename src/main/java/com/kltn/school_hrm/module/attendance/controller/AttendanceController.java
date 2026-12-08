@@ -94,11 +94,21 @@ public class AttendanceController {
         return ResponseEntity.ok(ApiResponse.success(attendanceService.getAttendancesByEmployeeId(employeeId), "Lấy danh sách chấm công của nhân viên thành công"));
     }
 
-    /** GET /api/v1/attendances/date — Lấy danh sách chấm công theo ngày làm việc */
+    /** GET /api/v1/attendances/date — Lấy danh sách chấm công theo ngày hoặc khoảng ngày làm việc */
     @GetMapping("/date")
     public ResponseEntity<ApiResponse<List<AttendanceResponse>>> getAttendancesByDate(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate workDate) {
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.getAttendancesByDate(workDate), "Lấy danh sách chấm công theo ngày thành công"));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate workDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        if (from != null && to != null) {
+            return ResponseEntity.ok(ApiResponse.success(
+                    attendanceService.getAttendancesByDateRange(from, to),
+                    "Lấy danh sách chấm công theo khoảng ngày thành công"));
+        }
+        LocalDate targetDate = workDate != null ? workDate : LocalDate.now();
+        return ResponseEntity.ok(ApiResponse.success(
+                attendanceService.getAttendancesByDate(targetDate),
+                "Lấy danh sách chấm công theo ngày thành công"));
     }
 
     /** DELETE /api/v1/attendances/{id} — Xóa bản ghi chấm công */

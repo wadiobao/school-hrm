@@ -33,26 +33,122 @@
         <div class="tab-content" id="attendanceTabContent">
             <!-- TAB 1: ATTENDANCE RECORDS (BẢNG TỔNG HỢP CÔNG & RE-AGGREGATE) -->
             <div class="tab-pane fade show active" id="records-pane" role="tabpanel">
+                <!-- Thống kê nhanh theo kết quả lọc -->
+                <div class="row g-3 mb-3">
+                    <div class="col-6 col-xl-3">
+                        <div class="card border-0 shadow-sm bg-primary bg-opacity-10 h-100">
+                            <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-primary fw-semibold small text-uppercase">Tổng bản ghi</div>
+                                    <h5 class="fw-bold mb-0 text-primary" id="stat-rec-total">0</h5>
+                                </div>
+                                <i class="bi bi-clipboard-data fs-3 text-primary opacity-50"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-xl-3">
+                        <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100">
+                            <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-success fw-semibold small text-uppercase">Đúng giờ</div>
+                                    <h5 class="fw-bold mb-0 text-success" id="stat-rec-ontime">0</h5>
+                                </div>
+                                <i class="bi bi-check-circle-fill fs-3 text-success opacity-50"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-xl-3">
+                        <div class="card border-0 shadow-sm bg-warning bg-opacity-10 h-100">
+                            <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-warning-emphasis fw-semibold small text-uppercase">Đi muộn / Về sớm</div>
+                                    <h5 class="fw-bold mb-0 text-warning-emphasis" id="stat-rec-late-early">0</h5>
+                                </div>
+                                <i class="bi bi-alarm-fill fs-3 text-warning opacity-50"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-xl-3">
+                        <div class="card border-0 shadow-sm bg-danger bg-opacity-10 h-100">
+                            <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="text-danger fw-semibold small text-uppercase">Thiếu quẹt / Vắng</div>
+                                    <h5 class="fw-bold mb-0 text-danger" id="stat-rec-incomplete">0</h5>
+                                </div>
+                                <i class="bi bi-exclamation-octagon-fill fs-3 text-danger opacity-50"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bộ lọc đa tiêu chí Bảng tổng hợp công -->
                 <div class="card mb-4 border-0 shadow-sm">
                     <div class="card-body">
-                        <div class="row g-3 align-items-center">
-                            <div class="col-md-3">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-2">
                                 <label class="form-label small text-muted mb-1">Từ ngày</label>
-                                <input type="date" id="record-fromDate" class="form-control form-control-sm">
+                                <input type="date" id="record-fromDate" class="form-control form-control-sm" onchange="loadAttendanceRecords()">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small text-muted mb-1">Đến ngày</label>
+                                <input type="date" id="record-toDate" class="form-control form-control-sm" onchange="loadAttendanceRecords()">
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small text-muted mb-1">Đến ngày</label>
-                                <input type="date" id="record-toDate" class="form-control form-control-sm">
+                                <label class="form-label small text-muted mb-1">Tìm kiếm nhân sự</label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" id="filter-rec-keyword" class="form-control border-start-0 ps-0"
+                                           placeholder="Tên hoặc Mã NV..." oninput="renderAttendanceRecords()">
+                                </div>
                             </div>
-                            <div class="col-md-6 d-flex align-items-end justify-content-end gap-2">
-                                <button class="btn btn-sm btn-outline-secondary" onclick="setRecordToday(true)">
-                                    <i class="bi bi-calendar2-day"></i> Hôm nay
+                            <div class="col-md-3">
+                                <label class="form-label small text-muted mb-1">Phòng ban / Bộ môn</label>
+                                <select id="filter-rec-department" class="form-select form-select-sm" onchange="renderAttendanceRecords()">
+                                    <option value="">-- Tất cả phòng ban --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small text-muted mb-1">Chức vụ</label>
+                                <select id="filter-rec-position" class="form-select form-select-sm" onchange="renderAttendanceRecords()">
+                                    <option value="">-- Tất cả chức vụ --</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 align-items-center mt-1 pt-2 border-top">
+                            <div class="col-md-3">
+                                <select id="filter-rec-status" class="form-select form-select-sm" onchange="renderAttendanceRecords()">
+                                    <option value="">-- Tất cả trạng thái công --</option>
+                                    <option value="ON_TIME">Đúng giờ</option>
+                                    <option value="LATE">Đi muộn</option>
+                                    <option value="EARLY_LEAVE">Về sớm</option>
+                                    <option value="LATE_AND_EARLY">Đi muộn & Về sớm</option>
+                                    <option value="INCOMPLETE">Thiếu dữ liệu quẹt thẻ</option>
+                                    <option value="ABSENT">Vắng mặt</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Chọn nhanh khoảng ngày">
+                                    <button type="button" class="btn btn-outline-secondary" onclick="setRecordDatePreset('TODAY')">
+                                        <i class="bi bi-calendar2-day me-1"></i>Hôm nay
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="setRecordDatePreset('THIS_WEEK')">
+                                        Tuần này
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="setRecordDatePreset('THIS_MONTH')">
+                                        Tháng này
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-md-5 d-flex justify-content-end gap-2 flex-wrap">
+                                <button class="btn btn-sm btn-outline-secondary" onclick="resetRecordFilters()">
+                                    <i class="bi bi-arrow-counterclockwise"></i> Đặt lại lọc
                                 </button>
                                 <button class="btn btn-sm btn-primary" onclick="loadAttendanceRecords()">
-                                    <i class="bi bi-filter"></i> Lọc dữ liệu
+                                    <i class="bi bi-funnel-fill me-1"></i> Tải & Lọc dữ liệu
                                 </button>
                                 <button class="btn btn-sm btn-warning text-dark fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER" onclick="openReAggregateModal()">
-                                    <i class="bi bi-arrow-repeat"></i> Re-aggregate ngày công
+                                    <i class="bi bi-arrow-repeat"></i> Re-aggregate
                                 </button>
                             </div>
                         </div>
@@ -61,12 +157,16 @@
 
                 <div class="card shadow-sm border-0">
                     <div class="card-body p-0">
+                        <div class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center small text-muted">
+                            <span id="records-filter-summary">Đang tải dữ liệu...</span>
+                        </div>
                         <div class="table-responsive">
                             <table class="table table-hover align-middle mb-0">
                                 <thead class="table-light">
                                     <tr>
                                         <th>Nhân viên</th>
                                         <th>Mã NV</th>
+                                        <th>Phòng ban / Chức vụ</th>
                                         <th>Ngày công</th>
                                         <th>First IN</th>
                                         <th>Last OUT</th>
@@ -77,7 +177,7 @@
                                 </thead>
                                 <tbody id="records-table-body">
                                     <tr>
-                                        <td colspan="8" class="text-center py-5 text-muted">Đang tải dữ liệu tổng hợp công...</td>
+                                        <td colspan="9" class="text-center py-5 text-muted">Đang tải dữ liệu tổng hợp công...</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -88,11 +188,28 @@
 
             <!-- TAB 2: SHIFTS & PHÂN CA -->
             <div class="tab-pane fade" id="shifts-pane" role="tabpanel">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <h5 class="m-0 fw-bold">Danh sách Ca làm việc</h5>
-                    <button class="btn btn-sm btn-primary" onclick="openAddShiftModal()">
-                        <i class="bi bi-plus-lg me-1"></i> Thêm ca mới
-                    </button>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="input-group input-group-sm" style="width: 220px;">
+                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                            <input type="text" id="filter-shift-keyword" class="form-control border-start-0 ps-0"
+                                   placeholder="Tìm mã hoặc tên ca..." oninput="renderShiftsTable()">
+                        </div>
+                        <select id="filter-shift-type" class="form-select form-select-sm" style="width: 145px;" onchange="renderShiftsTable()">
+                            <option value="">-- Mọi loại ca --</option>
+                            <option value="DAY">Ca ban ngày</option>
+                            <option value="OVERNIGHT">Ca qua đêm</option>
+                        </select>
+                        <select id="filter-shift-status" class="form-select form-select-sm" style="width: 150px;" onchange="renderShiftsTable()">
+                            <option value="">-- Mọi trạng thái --</option>
+                            <option value="ACTIVE">Đang dùng</option>
+                            <option value="INACTIVE">Tạm ngưng</option>
+                        </select>
+                        <button class="btn btn-sm btn-primary" onclick="openAddShiftModal()">
+                            <i class="bi bi-plus-lg me-1"></i> Thêm ca mới
+                        </button>
+                    </div>
                 </div>
                 <div class="card shadow-sm border-0">
                     <div class="card-body p-0">
@@ -135,24 +252,45 @@
                 <div class="card shadow-sm border-0 mb-3">
                     <div class="card-body py-2">
                         <div class="row g-2 align-items-center">
-                            <div class="col-md-4">
-                                <select id="filter-asg-employee" class="form-select form-select-sm" onchange="renderShiftAssignments()">
-                                    <option value="">-- Tất cả nhân viên --</option>
-                                </select>
-                            </div>
                             <div class="col-md-3">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" id="filter-asg-keyword" class="form-control border-start-0 ps-0"
+                                           placeholder="Tìm tên / mã NV..." oninput="renderShiftAssignments()">
+                                </div>
+                            </div>
+                            <div class="col-md-2">
                                 <select id="filter-asg-position" class="form-select form-select-sm" onchange="renderShiftAssignments()">
                                     <option value="">-- Tất cả chức vụ --</option>
                                 </select>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-2">
                                 <select id="filter-asg-shift" class="form-select form-select-sm" onchange="renderShiftAssignments()">
-                                    <option value="">-- Tất cả ca làm việc --</option>
+                                    <option value="">-- Tất cả ca --</option>
                                 </select>
                             </div>
-                            <div class="col-md-2 text-end">
-                                <button class="btn btn-sm btn-outline-secondary w-100" onclick="loadShiftAssignments()">
-                                    <i class="bi bi-arrow-clockwise me-1"></i> Làm mới
+                            <div class="col-md-2">
+                                <select id="filter-asg-day" class="form-select form-select-sm" onchange="renderShiftAssignments()">
+                                    <option value="">-- Tất cả thứ --</option>
+                                    <option value="MONDAY">Thứ 2</option>
+                                    <option value="TUESDAY">Thứ 3</option>
+                                    <option value="WEDNESDAY">Thứ 4</option>
+                                    <option value="THURSDAY">Thứ 5</option>
+                                    <option value="FRIDAY">Thứ 6</option>
+                                    <option value="SATURDAY">Thứ 7</option>
+                                    <option value="SUNDAY">Chủ nhật</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <select id="filter-asg-status" class="form-select form-select-sm" onchange="renderShiftAssignments()">
+                                    <option value="">-- Mọi hiệu lực --</option>
+                                    <option value="ACTIVE">Đang áp dụng</option>
+                                    <option value="ENDED">Đã kết thúc</option>
+                                </select>
+                            </div>
+                            <div class="col-md-1 text-end">
+                                <button class="btn btn-sm btn-outline-secondary w-100" title="Đặt lại bộ lọc phân ca" onclick="resetShiftAssignmentFilters()">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
                                 </button>
                             </div>
                         </div>
@@ -189,18 +327,69 @@
             <div class="tab-pane fade" id="legacy-pane" role="tabpanel">
                 <div class="card mb-4 border-0 shadow-sm">
                     <div class="card-body">
-                        <div class="row g-3 align-items-center">
-                            <div class="col-md-4">
-                                <div class="input-group">
-                                    <span class="input-group-text bg-white"><i class="bi bi-calendar-event text-primary"></i></span>
-                                    <input type="date" id="selected-workDate" class="form-control" onchange="loadLegacyAttendances()">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-2">
+                                <label class="form-label small text-muted mb-1">Từ ngày</label>
+                                <input type="date" id="selected-workDate" class="form-control form-control-sm" onchange="onLegacyFromDateChanged()">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small text-muted mb-1">Đến ngày</label>
+                                <input type="date" id="selected-toWorkDate" class="form-control form-control-sm" onchange="loadLegacyAttendances()">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small text-muted mb-1">Tìm kiếm nhân sự</label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" id="filter-leg-keyword" class="form-control border-start-0 ps-0"
+                                           placeholder="Tên hoặc Mã NV..." oninput="renderLegacyAttendances()">
                                 </div>
                             </div>
-                            <div class="col-md-8 d-flex justify-content-end gap-2">
-                                <button class="btn btn-outline-secondary" onclick="setLegacyToday(true)">
-                                    <i class="bi bi-calendar2-day"></i> Hôm nay
+                            <div class="col-md-3">
+                                <label class="form-label small text-muted mb-1">Phòng ban / Bộ môn</label>
+                                <select id="filter-leg-department" class="form-select form-select-sm" onchange="renderLegacyAttendances()">
+                                    <option value="">-- Tất cả phòng ban --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small text-muted mb-1">Trạng thái</label>
+                                <select id="filter-leg-status" class="form-select form-select-sm" onchange="renderLegacyAttendances()">
+                                    <option value="">-- Tất cả trạng thái --</option>
+                                    <option value="PRESENT">Có mặt</option>
+                                    <option value="LATE">Đi trễ</option>
+                                    <option value="EARLY_LEAVE">Về sớm</option>
+                                    <option value="INCOMPLETE">Thiếu quẹt thẻ</option>
+                                    <option value="ABSENT">Vắng mặt</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 align-items-center mt-1 pt-2 border-top">
+                            <div class="col-md-3">
+                                <select id="filter-leg-source" class="form-select form-select-sm" onchange="renderLegacyAttendances()">
+                                    <option value="">-- Tất cả thiết bị / nguồn --</option>
+                                    <option value="FACE_CAM">Camera AI Face ID</option>
+                                    <option value="WEB_MANUAL">Nhập thủ công (Web)</option>
+                                    <option value="OTHER">Thiết bị khác</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <button type="button" class="btn btn-outline-secondary" onclick="setLegacyDatePreset('TODAY')">
+                                        <i class="bi bi-calendar2-day me-1"></i>Hôm nay
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="setLegacyDatePreset('THIS_WEEK')">
+                                        Tuần này
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="setLegacyDatePreset('THIS_MONTH')">
+                                        Tháng này
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-md-5 d-flex justify-content-end gap-2 flex-wrap">
+                                <button class="btn btn-sm btn-outline-secondary" onclick="resetLegacyFilters()">
+                                    <i class="bi bi-arrow-counterclockwise"></i> Đặt lại lọc
                                 </button>
-                                <button class="btn btn-primary" data-roles="HR_MANAGER" onclick="openAddAttendanceModal()">
+                                <button class="btn btn-sm btn-primary" data-roles="HR_MANAGER" onclick="openAddAttendanceModal()">
                                     <i class="bi bi-plus-lg me-1"></i> Ghi nhận Chấm công
                                 </button>
                             </div>
@@ -210,12 +399,16 @@
 
                 <div class="card shadow-sm border-0">
                     <div class="card-body p-0">
+                        <div class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center small text-muted">
+                            <span id="legacy-filter-summary">Đang tải dữ liệu...</span>
+                        </div>
                         <div class="table-responsive">
                             <table class="table table-hover align-middle mb-0">
                                 <thead class="table-light">
                                     <tr>
                                         <th>Nhân viên</th>
                                         <th>Mã NV</th>
+                                        <th>Phòng ban</th>
                                         <th>Ngày làm việc</th>
                                         <th>Giờ Check-in</th>
                                         <th>Giờ Check-out</th>
@@ -226,7 +419,7 @@
                                 </thead>
                                 <tbody id="attendance-table-body">
                                     <tr>
-                                        <td colspan="8" class="text-center py-5 text-muted">Đang tải dữ liệu...</td>
+                                        <td colspan="9" class="text-center py-5 text-muted">Đang tải dữ liệu...</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -343,7 +536,7 @@
                         </div>
                     </div>
 
-                    <!-- Cột phải: Nhật ký Nhận diện Khuôn mặt Real-time (Live Event Feed) -->
+                        <!-- Nhật ký Nhận diện Khuôn mặt Real-time (Live Event Feed) -->
                     <div class="col-lg-6">
                         <div class="card border-0 shadow-sm h-100">
                             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
@@ -353,6 +546,29 @@
                                 <button class="btn btn-sm btn-outline-primary" onclick="loadRecentFaceLogs()">
                                     <i class="bi bi-arrow-clockwise me-1"></i> Làm mới
                                 </button>
+                            </div>
+                            <div class="px-3 py-2 bg-light border-bottom">
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-sm-6">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                            <input type="text" id="filter-face-keyword" class="form-control border-start-0 ps-0"
+                                                   placeholder="Tìm tên, mã NV, thiết bị..." oninput="renderRecentFaceLogs()">
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-3">
+                                        <select id="filter-face-department" class="form-select form-select-sm" onchange="renderRecentFaceLogs()">
+                                            <option value="">-- Bộ môn --</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-sm-3">
+                                        <select id="filter-face-type" class="form-select form-select-sm" onchange="renderRecentFaceLogs()">
+                                            <option value="">-- IN & OUT --</option>
+                                            <option value="IN">Chỉ IN</option>
+                                            <option value="OUT">Chỉ OUT</option>
+                                        </select>
+                                    </div>
+                                </div>
                             </div>
                             <div class="card-body p-0">
                                 <div class="table-responsive" style="max-height: 530px;">
@@ -724,17 +940,40 @@
     <div th:fragment="scripts">
         <script>
             let employeeList = [];
+            let departmentList = [];
             let positionList = [];
             let shiftList = [];
             let shiftAssignmentList = [];
             let cachedRecords = [];
+            let cachedLegacyAttendances = [];
+            let cachedFaceLogs = [];
 
             document.addEventListener('DOMContentLoaded', async () => {
                 setRecordToday();
                 setLegacyToday();
-                await Promise.all([loadEmployees(), loadPositions()]);
+                await Promise.all([loadEmployees(), loadDepartments(), loadPositions()]);
                 loadAttendanceRecords();
             });
+
+            function getDatePresetRange(preset) {
+                const now = new Date();
+                const today = getLocalDateIso(now);
+                if (preset === 'THIS_WEEK') {
+                    const day = now.getDay(); // 0=Sun, 1=Mon
+                    const diffToMonday = day === 0 ? -6 : (1 - day);
+                    const monday = new Date(now);
+                    monday.setDate(now.getDate() + diffToMonday);
+                    const sunday = new Date(monday);
+                    sunday.setDate(monday.getDate() + 6);
+                    return { from: getLocalDateIso(monday), to: getLocalDateIso(sunday) };
+                }
+                if (preset === 'THIS_MONTH') {
+                    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+                    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+                    return { from: getLocalDateIso(firstDay), to: getLocalDateIso(lastDay) };
+                }
+                return { from: today, to: today };
+            }
 
             function setRecordToday(autoLoad = false) {
                 const today = getLocalDateIso();
@@ -743,10 +982,76 @@
                 if (autoLoad) loadAttendanceRecords();
             }
 
+            function setRecordDatePreset(preset) {
+                const range = getDatePresetRange(preset);
+                document.getElementById('record-fromDate').value = range.from;
+                document.getElementById('record-toDate').value = range.to;
+                loadAttendanceRecords();
+            }
+
+            function resetRecordFilters() {
+                document.getElementById('filter-rec-keyword').value = '';
+                document.getElementById('filter-rec-department').value = '';
+                document.getElementById('filter-rec-position').value = '';
+                document.getElementById('filter-rec-status').value = '';
+                setRecordToday(true);
+            }
+
             function setLegacyToday(autoLoad = false) {
                 const today = getLocalDateIso();
                 document.getElementById('selected-workDate').value = today;
+                const toEl = document.getElementById('selected-toWorkDate');
+                if (toEl) toEl.value = today;
                 if (autoLoad) loadLegacyAttendances();
+            }
+
+            function onLegacyFromDateChanged() {
+                const fromVal = document.getElementById('selected-workDate').value;
+                const toEl = document.getElementById('selected-toWorkDate');
+                if (toEl && (!toEl.value || toEl.value < fromVal)) {
+                    toEl.value = fromVal;
+                }
+                loadLegacyAttendances();
+            }
+
+            function setLegacyDatePreset(preset) {
+                const range = getDatePresetRange(preset);
+                document.getElementById('selected-workDate').value = range.from;
+                const toEl = document.getElementById('selected-toWorkDate');
+                if (toEl) toEl.value = range.to;
+                loadLegacyAttendances();
+            }
+
+            function resetLegacyFilters() {
+                document.getElementById('filter-leg-keyword').value = '';
+                document.getElementById('filter-leg-department').value = '';
+                document.getElementById('filter-leg-status').value = '';
+                document.getElementById('filter-leg-source').value = '';
+                setLegacyToday(true);
+            }
+
+            async function loadDepartments() {
+                try {
+                    const res = await fetchApi('/api/v1/departments');
+                    departmentList = (res && res.data) ? res.data : [];
+                    const selRecDept = document.getElementById('filter-rec-department');
+                    const selLegDept = document.getElementById('filter-leg-department');
+                    const selFaceDept = document.getElementById('filter-face-department');
+
+                    if (selRecDept) selRecDept.innerHTML = '<option value="">-- Tất cả phòng ban --</option>';
+                    if (selLegDept) selLegDept.innerHTML = '<option value="">-- Tất cả phòng ban --</option>';
+                    if (selFaceDept) selFaceDept.innerHTML = '<option value="">-- Bộ môn --</option>';
+
+                    departmentList.forEach(d => {
+                        const optId = `<option value="${d.id}">${d.name}</option>`;
+                        const optName = `<option value="${d.name}">${d.name}</option>`;
+                        if (selRecDept) selRecDept.innerHTML += optId;
+                        if (selLegDept) selLegDept.innerHTML += optId;
+                        if (selFaceDept) selFaceDept.innerHTML += optName;
+                    });
+                } catch (e) {
+                    console.error('Error loading departments', e);
+                }
             }
 
             async function loadEmployees() {
@@ -757,19 +1062,17 @@
                         const sel1 = document.getElementById('att-employeeId');
                         const sel3 = document.getElementById('sim-face-employee');
                         const sel4 = document.getElementById('assign-employeeId');
-                        const sel5 = document.getElementById('filter-asg-employee');
                         if (sel1) sel1.innerHTML = '<option value="">-- Chọn nhân sự --</option>';
                         if (sel3) sel3.innerHTML = '<option value="">-- Chọn nhân viên để quét khuôn mặt --</option>';
                         if (sel4) sel4.innerHTML = '<option value="">-- Chọn nhân viên --</option>';
-                        if (sel5) sel5.innerHTML = '<option value="">-- Tất cả nhân viên --</option>';
                         employeeList.forEach(emp => {
                             const opt = `<option value="${emp.id}">${emp.fullName} (${emp.employeeCode})</option>`;
                             if (sel1) sel1.innerHTML += opt;
                             if (sel4) sel4.innerHTML += opt;
-                            if (sel5) sel5.innerHTML += opt;
                             if (sel3) {
-                                const deptName = emp.department ? ` - ${emp.department.name}` : '';
-                                sel3.innerHTML += `<option value="${emp.employeeCode}" data-name="${emp.fullName}">${emp.fullName} (${emp.employeeCode}${deptName})</option>`;
+                                const dName = emp.departmentName || (emp.department && emp.department.name) || '';
+                                const deptSuffix = dName ? ` - ${dName}` : '';
+                                sel3.innerHTML += `<option value="${emp.employeeCode}" data-name="${emp.fullName}">${emp.fullName} (${emp.employeeCode}${deptSuffix})</option>`;
                             }
                         });
                         if (sel3 && employeeList.length > 0) {
@@ -789,16 +1092,37 @@
                     positionList = (res && res.data) ? res.data : [];
                     const selAssign = document.getElementById('assign-positionId');
                     const selFilter = document.getElementById('filter-asg-position');
+                    const selRecPos = document.getElementById('filter-rec-position');
                     if (selAssign) selAssign.innerHTML = '<option value="">-- Chọn chức vụ --</option>';
                     if (selFilter) selFilter.innerHTML = '<option value="">-- Tất cả chức vụ --</option>';
+                    if (selRecPos) selRecPos.innerHTML = '<option value="">-- Tất cả chức vụ --</option>';
                     positionList.forEach(p => {
                         const opt = `<option value="${p.id}">${p.name} (${p.code})</option>`;
                         if (selAssign) selAssign.innerHTML += opt;
                         if (selFilter) selFilter.innerHTML += opt;
+                        if (selRecPos) selRecPos.innerHTML += opt;
                     });
                 } catch (e) {
                     console.error('Error loading positions', e);
                 }
+            }
+
+            function resolveEmployeeMeta(item) {
+                if (item.departmentId || item.departmentName || item.positionId || item.positionName) {
+                    return {
+                        departmentId: item.departmentId,
+                        departmentName: item.departmentName || '--',
+                        positionId: item.positionId,
+                        positionName: item.positionName || ''
+                    };
+                }
+                const found = employeeList.find(e => e.id === item.employeeId || e.employeeCode === item.employeeCode);
+                return {
+                    departmentId: found ? found.departmentId : null,
+                    departmentName: found ? (found.departmentName || '--') : '--',
+                    positionId: found ? found.positionId : null,
+                    positionName: found ? (found.positionName || '') : ''
+                };
             }
 
             // ─── TAB 1: ATTENDANCE RECORDS ──────────────────────────────────
@@ -807,58 +1131,136 @@
                 const to = document.getElementById('record-toDate').value;
                 const tbody = document.getElementById('records-table-body');
                 if (!from || !to) return;
+                if (from > to) {
+                    showAlert('Từ ngày không được lớn hơn Đến ngày!', 'warning');
+                    return;
+                }
 
-                tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">Đang tải bảng công...</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Đang tải bảng công...</td></tr>';
 
                 try {
                     const res = await fetchApi(`/api/attendance-records?from=${from}&to=${to}`);
                     cachedRecords = Array.isArray(res) ? res : (res.data || []);
-
-                    if (cachedRecords.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">Không có bản ghi công nào trong khoảng thời gian này</td></tr>';
-                        return;
-                    }
-
-                    tbody.innerHTML = cachedRecords.map((r, idx) => {
-                        const statusInfo = getAttendanceStatusBadge(r);
-
-                        return `
-                            <tr>
-                                <td class="fw-bold">${r.employeeName || 'N/A'}</td>
-                                <td><span class="badge bg-light text-dark border">${r.employeeCode || 'N/A'}</span></td>
-                                <td>${formatDate(r.workDate)}</td>
-                                <td><span class="badge bg-light text-success border">${formatTimeStr(r.firstCheckIn)}</span></td>
-                                <td><span class="badge bg-light text-danger border">${formatTimeStr(r.lastCheckOut)}</span></td>
-                                <td><span class="fw-semibold">${r.workedMinutes != null ? r.workedMinutes + ' phút' : '0 phút'}</span></td>
-                                <td><span class="badge ${statusInfo.badgeClass}">${statusInfo.text}</span></td>
-                                <td class="text-end pe-4">
-                                    <button class="btn btn-sm btn-outline-primary" onclick="showRecordDetail(${idx})">
-                                        <i class="bi bi-eye"></i> Phiên (${r.sessions ? r.sessions.length : 0})
-                                    </button>
-                                </td>
-                            </tr>
-                        `;
-                    }).join('');
+                    renderAttendanceRecords();
                 } catch (e) {
                     console.error('Error loading records', e);
-                    tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-danger">Có lỗi khi tải dữ liệu tổng hợp công</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-danger">Có lỗi khi tải dữ liệu tổng hợp công</td></tr>';
                 }
             }
 
-            function getAttendanceStatusBadge(r) {
+            function classifyRecordStatusKey(r) {
+                if (r.status === 'ABSENT') return 'ABSENT';
+                if (r.status === 'INCOMPLETE' || !r.firstCheckIn || !r.lastCheckOut) return 'INCOMPLETE';
                 const isLate = (r.lateMinutes && r.lateMinutes > 0) || r.status === 'LATE';
                 const isEarly = (r.earlyLeaveMinutes && r.earlyLeaveMinutes > 0) || r.status === 'EARLY_LEAVE';
+                if (isLate && isEarly) return 'LATE_AND_EARLY';
+                if (isLate) return 'LATE';
+                if (isEarly) return 'EARLY_LEAVE';
+                return 'ON_TIME';
+            }
 
-                if (isLate && isEarly) {
-                    return { badgeClass: 'bg-danger', text: 'Đi muộn và về sớm' };
+            function getAttendanceStatusBadge(r) {
+                const key = classifyRecordStatusKey(r);
+                switch (key) {
+                    case 'ABSENT':
+                        return { badgeClass: 'bg-danger', text: 'Vắng mặt' };
+                    case 'INCOMPLETE':
+                        return { badgeClass: 'bg-secondary', text: 'Thiếu quẹt thẻ' };
+                    case 'LATE_AND_EARLY':
+                        return { badgeClass: 'bg-danger', text: 'Đi muộn & về sớm' };
+                    case 'LATE':
+                        return { badgeClass: 'bg-warning text-dark', text: r.lateMinutes ? `Đi muộn (${r.lateMinutes}p)` : 'Đi muộn' };
+                    case 'EARLY_LEAVE':
+                        return { badgeClass: 'bg-info text-dark', text: r.earlyLeaveMinutes ? `Về sớm (${r.earlyLeaveMinutes}p)` : 'Về sớm' };
+                    default:
+                        return { badgeClass: 'bg-success', text: 'Đúng giờ' };
                 }
-                if (isLate) {
-                    return { badgeClass: 'bg-warning text-dark', text: 'Đi muộn' };
+            }
+
+            function renderAttendanceRecords() {
+                const tbody = document.getElementById('records-table-body');
+                const summaryEl = document.getElementById('records-filter-summary');
+                if (!tbody) return;
+
+                const kw = (document.getElementById('filter-rec-keyword')?.value || '').trim().toLowerCase();
+                const deptFilter = document.getElementById('filter-rec-department')?.value || '';
+                const posFilter = document.getElementById('filter-rec-position')?.value || '';
+                const statusFilter = document.getElementById('filter-rec-status')?.value || '';
+
+                const filteredWithIdx = cachedRecords
+                    .map((r, originalIdx) => ({ r, originalIdx, meta: resolveEmployeeMeta(r), statusKey: classifyRecordStatusKey(r) }))
+                    .filter(({ r, meta, statusKey }) => {
+                        if (kw) {
+                            const nameMatch = (r.employeeName || '').toLowerCase().includes(kw);
+                            const codeMatch = (r.employeeCode || '').toLowerCase().includes(kw);
+                            if (!nameMatch && !codeMatch) return false;
+                        }
+                        if (deptFilter && String(meta.departmentId || '') !== deptFilter) return false;
+                        if (posFilter && String(meta.positionId || '') !== posFilter) return false;
+                        if (statusFilter) {
+                            if (statusFilter === 'LATE' && statusKey !== 'LATE' && statusKey !== 'LATE_AND_EARLY') return false;
+                            if (statusFilter === 'EARLY_LEAVE' && statusKey !== 'EARLY_LEAVE' && statusKey !== 'LATE_AND_EARLY') return false;
+                            if (statusFilter !== 'LATE' && statusFilter !== 'EARLY_LEAVE' && statusKey !== statusFilter) return false;
+                        }
+                        return true;
+                    });
+
+                // Cập nhật KPI thống kê nhanh theo kết quả đang hiển thị
+                let onTimeCount = 0;
+                let lateEarlyCount = 0;
+                let incompleteAbsentCount = 0;
+                filteredWithIdx.forEach(({ statusKey }) => {
+                    if (statusKey === 'ON_TIME') onTimeCount++;
+                    else if (statusKey === 'LATE' || statusKey === 'EARLY_LEAVE' || statusKey === 'LATE_AND_EARLY') lateEarlyCount++;
+                    else incompleteAbsentCount++;
+                });
+
+                const elTotal = document.getElementById('stat-rec-total');
+                const elOntime = document.getElementById('stat-rec-ontime');
+                const elLate = document.getElementById('stat-rec-late-early');
+                const elInc = document.getElementById('stat-rec-incomplete');
+                if (elTotal) elTotal.textContent = filteredWithIdx.length;
+                if (elOntime) elOntime.textContent = onTimeCount;
+                if (elLate) elLate.textContent = lateEarlyCount;
+                if (elInc) elInc.textContent = incompleteAbsentCount;
+
+                if (summaryEl) {
+                    summaryEl.innerHTML = `Hiển thị <strong>${filteredWithIdx.length}</strong> / ${cachedRecords.length} bản ghi công`;
                 }
-                if (isEarly) {
-                    return { badgeClass: 'bg-info text-dark', text: 'Về sớm' };
+
+                if (filteredWithIdx.length === 0) {
+                    const emptyMsg = cachedRecords.length === 0
+                        ? 'Không có bản ghi công nào trong khoảng thời gian này'
+                        : 'Không tìm thấy bản ghi công nào khớp với điều kiện lọc';
+                    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-5 text-muted">${emptyMsg}</td></tr>`;
+                    return;
                 }
-                return { badgeClass: 'bg-success', text: 'Đúng giờ' };
+
+                tbody.innerHTML = filteredWithIdx.map(({ r, originalIdx, meta }) => {
+                    const statusInfo = getAttendanceStatusBadge(r);
+                    const subPos = meta.positionName ? `<div class="small text-muted">${meta.positionName}</div>` : '';
+
+                    return `
+                        <tr>
+                            <td class="fw-bold">${r.employeeName || 'N/A'}</td>
+                            <td><span class="badge bg-light text-dark border font-monospace">${r.employeeCode || 'N/A'}</span></td>
+                            <td>
+                                <div class="fw-medium">${meta.departmentName}</div>
+                                ${subPos}
+                            </td>
+                            <td>${formatDate(r.workDate)}</td>
+                            <td><span class="badge bg-light text-success border">${formatTimeStr(r.firstCheckIn)}</span></td>
+                            <td><span class="badge bg-light text-danger border">${formatTimeStr(r.lastCheckOut)}</span></td>
+                            <td><span class="fw-semibold">${r.workedMinutes != null ? r.workedMinutes + ' phút' : '0 phút'}</span></td>
+                            <td><span class="badge ${statusInfo.badgeClass}">${statusInfo.text}</span></td>
+                            <td class="text-end pe-4">
+                                <button class="btn btn-sm btn-outline-primary" onclick="showRecordDetail(${originalIdx})">
+                                    <i class="bi bi-eye"></i> Phiên (${r.sessions ? r.sessions.length : 0})
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
             }
 
             function showRecordDetail(idx) {
@@ -940,43 +1342,67 @@
 
                 try {
                     const res = await fetchApi('/api/v1/shifts');
-                    const shifts = res.data || [];
-                    shiftList = shifts;
+                    shiftList = res.data || [];
                     populateShiftDropdowns();
-                    if (shifts.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Chưa có ca làm việc nào</td></tr>';
-                        loadShiftAssignments();
-                        return;
-                    }
-
-                    tbody.innerHTML = shifts.map(s => {
-                        const isActive = (s.isActive !== undefined ? s.isActive : s.active);
-                        return `
-                        <tr>
-                            <td><span class="badge bg-light text-dark border">${s.code}</span></td>
-                            <td class="fw-bold">${s.name}</td>
-                            <td>${formatTime(s.startTime)}</td>
-                            <td>${formatTime(s.endTime)}</td>
-                            <td>${s.graceMinutes || 0} phút</td>
-                            <td>${s.breakMinutes || 0} phút</td>
-                            <td>${s.overNight ? '<span class="badge bg-dark">Ca đêm</span>' : '<span class="text-muted">Không</span>'}</td>
-                            <td>${isActive ? '<span class="badge bg-success">Đang dùng</span>' : '<span class="badge bg-secondary">Tạm ngưng</span>'}</td>
-                            <td class="text-end pe-4">
-                                <button class="btn btn-sm btn-outline-primary me-1" onclick="editShift(${s.id})" title="Chỉnh sửa">
-                                    <i class="bi bi-pencil"></i>
-                                </button>
-                                <button class="btn btn-sm ${isActive ? 'btn-outline-warning' : 'btn-outline-success'}" onclick="toggleShift(${s.id})" title="${isActive ? 'Tạm ngưng ca' : 'Kích hoạt ca'}">
-                                    <i class="bi bi-power"></i>
-                                </button>
-                            </td>
-                        </tr>
-                        `;
-                    }).join('');
+                    renderShiftsTable();
                 } catch (e) {
                     console.error('Error loading shifts', e);
                     tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-danger">Có lỗi khi tải danh mục ca</td></tr>';
                 }
                 loadShiftAssignments();
+            }
+
+            function renderShiftsTable() {
+                const tbody = document.getElementById('shifts-table-body');
+                if (!tbody) return;
+
+                const kw = (document.getElementById('filter-shift-keyword')?.value || '').trim().toLowerCase();
+                const typeFilter = document.getElementById('filter-shift-type')?.value || '';
+                const statusFilter = document.getElementById('filter-shift-status')?.value || '';
+
+                const filtered = shiftList.filter(s => {
+                    const isActive = (s.isActive !== undefined ? !!s.isActive : !!s.active);
+                    if (kw) {
+                        const matchCode = (s.code || '').toLowerCase().includes(kw);
+                        const matchName = (s.name || '').toLowerCase().includes(kw);
+                        if (!matchCode && !matchName) return false;
+                    }
+                    if (typeFilter === 'OVERNIGHT' && !s.overNight) return false;
+                    if (typeFilter === 'DAY' && s.overNight) return false;
+                    if (statusFilter === 'ACTIVE' && !isActive) return false;
+                    if (statusFilter === 'INACTIVE' && isActive) return false;
+                    return true;
+                });
+
+                if (filtered.length === 0) {
+                    const msg = shiftList.length === 0 ? 'Chưa có ca làm việc nào' : 'Không có ca làm việc nào khớp với bộ lọc';
+                    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-4 text-muted">${msg}</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = filtered.map(s => {
+                    const isActive = (s.isActive !== undefined ? s.isActive : s.active);
+                    return `
+                    <tr>
+                        <td><span class="badge bg-light text-dark border font-monospace">${s.code}</span></td>
+                        <td class="fw-bold">${s.name}</td>
+                        <td>${formatTime(s.startTime)}</td>
+                        <td>${formatTime(s.endTime)}</td>
+                        <td>${s.graceMinutes || 0} phút</td>
+                        <td>${s.breakMinutes || 0} phút</td>
+                        <td>${s.overNight ? '<span class="badge bg-dark">Ca đêm</span>' : '<span class="text-muted">Không</span>'}</td>
+                        <td>${isActive ? '<span class="badge bg-success">Đang dùng</span>' : '<span class="badge bg-secondary">Tạm ngưng</span>'}</td>
+                        <td class="text-end pe-4">
+                            <button class="btn btn-sm btn-outline-primary me-1" onclick="editShift(${s.id})" title="Chỉnh sửa">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <button class="btn btn-sm ${isActive ? 'btn-outline-warning' : 'btn-outline-success'}" onclick="toggleShift(${s.id})" title="${isActive ? 'Tạm ngưng ca' : 'Kích hoạt ca'}">
+                                <i class="bi bi-power"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    `;
+                }).join('');
             }
 
             function populateShiftDropdowns() {
@@ -1024,18 +1450,45 @@
                 }
             }
 
+            function resetShiftAssignmentFilters() {
+                const kwEl = document.getElementById('filter-asg-keyword');
+                const posEl = document.getElementById('filter-asg-position');
+                const shiftEl = document.getElementById('filter-asg-shift');
+                const dayEl = document.getElementById('filter-asg-day');
+                const statusEl = document.getElementById('filter-asg-status');
+                if (kwEl) kwEl.value = '';
+                if (posEl) posEl.value = '';
+                if (shiftEl) shiftEl.value = '';
+                if (dayEl) dayEl.value = '';
+                if (statusEl) statusEl.value = '';
+                renderShiftAssignments();
+            }
+
             function renderShiftAssignments() {
                 const tbody = document.getElementById('shift-assignments-table-body');
                 if (!tbody) return;
 
-                const empFilter = document.getElementById('filter-asg-employee')?.value || '';
+                const kw = (document.getElementById('filter-asg-keyword')?.value || '').trim().toLowerCase();
                 const posFilter = document.getElementById('filter-asg-position')?.value || '';
                 const shiftFilter = document.getElementById('filter-asg-shift')?.value || '';
+                const dayFilter = document.getElementById('filter-asg-day')?.value || '';
+                const statusFilter = document.getElementById('filter-asg-status')?.value || '';
+                const todayStr = getLocalDateIso();
 
                 const filtered = shiftAssignmentList.filter(a => {
-                    if (empFilter && String(a.employeeId) !== empFilter) return false;
+                    if (kw) {
+                        const matchName = (a.employeeName || '').toLowerCase().includes(kw);
+                        const matchCode = (a.employeeCode || '').toLowerCase().includes(kw);
+                        if (!matchName && !matchCode) return false;
+                    }
                     if (posFilter && String(a.positionId || '') !== posFilter) return false;
                     if (shiftFilter && String(a.shiftId) !== shiftFilter) return false;
+                    if (dayFilter && a.dayOfWeek !== dayFilter) return false;
+                    if (statusFilter) {
+                        const isEnded = !a.active || (a.effectiveTo && a.effectiveTo < todayStr);
+                        if (statusFilter === 'ACTIVE' && isEnded) return false;
+                        if (statusFilter === 'ENDED' && !isEnded) return false;
+                    }
                     return true;
                 });
 
@@ -1043,8 +1496,6 @@
                     tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Chưa có phân công ca làm việc nào phù hợp.</td></tr>';
                     return;
                 }
-
-                const todayStr = getLocalDateIso();
                 tbody.innerHTML = filtered.map(a => {
                     const isEnded = !a.active || (a.effectiveTo && a.effectiveTo < todayStr);
                     const dayLabel = DAY_OF_WEEK_LABELS[a.dayOfWeek] || a.dayOfWeek;
@@ -1288,66 +1739,115 @@
 
             // ─── TAB 3: LEGACY ATTENDANCES ──────────────────────────────────
             async function loadLegacyAttendances() {
-                const workDate = document.getElementById('selected-workDate').value;
+                const fromDate = document.getElementById('selected-workDate').value;
+                const toDate = document.getElementById('selected-toWorkDate')?.value || fromDate;
                 const tbody = document.getElementById('attendance-table-body');
-                if (!workDate) return;
+                if (!fromDate) return;
+                if (fromDate > toDate) {
+                    showAlert('Từ ngày không được lớn hơn Đến ngày!', 'warning');
+                    return;
+                }
 
-                tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">Đang tải dữ liệu...</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Đang tải dữ liệu...</td></tr>';
 
                 try {
-                    const res = await fetchApi(`/api/v1/attendances/date?workDate=${workDate}`);
-                    if (res && res.data) {
-                        const attendances = res.data;
-                        if (attendances.length === 0) {
-                            tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">Không có bản ghi nào vào ngày này</td></tr>';
-                            return;
-                        }
-
-                    const canManageAtt = hasRole('HR_MANAGER');
-                    tbody.innerHTML = attendances.map(att => {
-                            let badgeClass = 'bg-success';
-                            let statusText = 'Có mặt';
-                            if (att.status === 'LATE') {
-                                badgeClass = 'bg-warning text-dark';
-                                statusText = 'Đi trễ';
-                            } else if (att.status === 'ABSENT') {
-                                badgeClass = 'bg-danger';
-                                statusText = 'Vắng mặt';
-                            } else if (att.status === 'EARLY_LEAVE') {
-                                badgeClass = 'bg-secondary';
-                                statusText = 'Về sớm';
-                            } else if (att.status === 'INCOMPLETE') {
-                                badgeClass = 'bg-danger';
-                                statusText = 'Thiếu quẹt thẻ';
-                            }
-
-                            return `
-                                <tr>
-                                    <td class="fw-bold">${att.employeeName || 'N/A'}</td>
-                                    <td><span class="badge bg-light text-dark border">${att.employeeCode || 'N/A'}</span></td>
-                                    <td>${formatDate(att.workDate)}</td>
-                                    <td><span class="badge bg-light text-success border"><i class="bi bi-box-arrow-in-right me-1"></i>${formatTime(att.checkIn)}</span></td>
-                                    <td><span class="badge bg-light text-danger border"><i class="bi bi-box-arrow-right me-1"></i>${formatTime(att.checkOut)}</span></td>
-                                    <td><small class="text-muted">${att.deviceId || 'WEB_MANUAL'}</small></td>
-                                    <td><span class="badge ${badgeClass}">${statusText}</span></td>
-                                    <td class="text-end pe-4">
-                                        ${canManageAtt ? `
-                                            <button class="btn btn-sm btn-outline-primary me-1" title="Điều chỉnh chấm công" onclick="editAttendance(${att.id})">
-                                                <i class="bi bi-pencil"></i>
-                                            </button>
-                                            <button class="btn btn-sm btn-outline-danger" title="Xóa" onclick="confirmDeleteAtt(${att.id})">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        ` : '<span class="text-muted small">Chỉ xem</span>'}
-                                    </td>
-                                </tr>
-                            `;
-                        }).join('');
-                    }
+                    const url = (fromDate === toDate)
+                        ? `/api/v1/attendances/date?workDate=${fromDate}`
+                        : `/api/v1/attendances/date?from=${fromDate}&to=${toDate}`;
+                    const res = await fetchApi(url);
+                    cachedLegacyAttendances = (res && res.data) ? res.data : [];
+                    renderLegacyAttendances();
                 } catch (e) {
                     console.error('Error loading attendances', e);
-                    tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-danger">Có lỗi khi tải dữ liệu chấm công</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-danger">Có lỗi khi tải dữ liệu chấm công</td></tr>';
                 }
+            }
+
+            function renderLegacyAttendances() {
+                const tbody = document.getElementById('attendance-table-body');
+                const summaryEl = document.getElementById('legacy-filter-summary');
+                if (!tbody) return;
+
+                const kw = (document.getElementById('filter-leg-keyword')?.value || '').trim().toLowerCase();
+                const deptFilter = document.getElementById('filter-leg-department')?.value || '';
+                const statusFilter = document.getElementById('filter-leg-status')?.value || '';
+                const sourceFilter = document.getElementById('filter-leg-source')?.value || '';
+
+                const filtered = cachedLegacyAttendances.filter(att => {
+                    const meta = resolveEmployeeMeta(att);
+                    if (kw) {
+                        const matchName = (att.employeeName || '').toLowerCase().includes(kw);
+                        const matchCode = (att.employeeCode || '').toLowerCase().includes(kw);
+                        const matchDev = (att.deviceId || '').toLowerCase().includes(kw);
+                        if (!matchName && !matchCode && !matchDev) return false;
+                    }
+                    if (deptFilter && String(meta.departmentId || '') !== deptFilter) return false;
+                    if (statusFilter && att.status !== statusFilter) return false;
+                    if (sourceFilter) {
+                        const dev = (att.deviceId || 'WEB_MANUAL').toUpperCase();
+                        const isFace = dev.includes('CAM') || dev.includes('FACE');
+                        const isManual = dev.includes('MANUAL') || dev === 'WEB';
+                        if (sourceFilter === 'FACE_CAM' && !isFace) return false;
+                        if (sourceFilter === 'WEB_MANUAL' && !isManual) return false;
+                        if (sourceFilter === 'OTHER' && (isFace || isManual)) return false;
+                    }
+                    return true;
+                });
+
+                if (summaryEl) {
+                    summaryEl.innerHTML = `Hiển thị <strong>${filtered.length}</strong> / ${cachedLegacyAttendances.length} bản ghi chấm công`;
+                }
+
+                if (filtered.length === 0) {
+                    const msg = cachedLegacyAttendances.length === 0
+                        ? 'Không có bản ghi nào trong khoảng ngày này'
+                        : 'Không có bản ghi nào khớp với điều kiện lọc';
+                    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-5 text-muted">${msg}</td></tr>`;
+                    return;
+                }
+
+                const canManageAtt = hasRole('HR_MANAGER');
+                tbody.innerHTML = filtered.map(att => {
+                    const meta = resolveEmployeeMeta(att);
+                    let badgeClass = 'bg-success';
+                    let statusText = 'Có mặt';
+                    if (att.status === 'LATE') {
+                        badgeClass = 'bg-warning text-dark';
+                        statusText = 'Đi trễ';
+                    } else if (att.status === 'ABSENT') {
+                        badgeClass = 'bg-danger';
+                        statusText = 'Vắng mặt';
+                    } else if (att.status === 'EARLY_LEAVE') {
+                        badgeClass = 'bg-info text-dark';
+                        statusText = 'Về sớm';
+                    } else if (att.status === 'INCOMPLETE') {
+                        badgeClass = 'bg-secondary';
+                        statusText = 'Thiếu quẹt thẻ';
+                    }
+
+                    return `
+                        <tr>
+                            <td class="fw-bold">${att.employeeName || 'N/A'}</td>
+                            <td><span class="badge bg-light text-dark border font-monospace">${att.employeeCode || 'N/A'}</span></td>
+                            <td>${meta.departmentName}</td>
+                            <td>${formatDate(att.workDate)}</td>
+                            <td><span class="badge bg-light text-success border"><i class="bi bi-box-arrow-in-right me-1"></i>${formatTimeStr(att.checkIn)}</span></td>
+                            <td><span class="badge bg-light text-danger border"><i class="bi bi-box-arrow-right me-1"></i>${formatTimeStr(att.checkOut)}</span></td>
+                            <td><small class="text-muted font-monospace">${att.deviceId || 'WEB_MANUAL'}</small></td>
+                            <td><span class="badge ${badgeClass}">${statusText}</span></td>
+                            <td class="text-end pe-4">
+                                ${canManageAtt ? `
+                                    <button class="btn btn-sm btn-outline-primary me-1" title="Điều chỉnh chấm công" onclick="editAttendance(${att.id})">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" title="Xóa" onclick="confirmDeleteAtt(${att.id})">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                ` : '<span class="text-muted small">Chỉ xem</span>'}
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
             }
 
             function openAddAttendanceModal() {
@@ -1638,38 +2138,66 @@
 
                 try {
                     const res = await fetchApi('/api/v1/attendance/recent-face-logs');
-                    const logs = res.data || [];
-                    if (logs.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-muted">Chưa có lượt quét khuôn mặt nào. Hãy bấm "Quét Khuôn Mặt" hoặc chạy <code>camera_client.py</code>!</td></tr>';
-                        return;
-                    }
-
-                    tbody.innerHTML = logs.map(item => {
-                        const isIn = item.type === 'IN';
-                        const typeBadge = isIn
-                            ? '<span class="badge bg-success"><i class="bi bi-box-arrow-in-right me-1"></i>IN</span>'
-                            : '<span class="badge bg-danger"><i class="bi bi-box-arrow-right me-1"></i>OUT</span>';
-                        return `
-                            <tr>
-                                <td class="ps-3 font-monospace">
-                                    <div class="fw-bold text-dark">${item.time}</div>
-                                    <div class="text-muted" style="font-size: 0.72rem;">${item.workDate}</div>
-                                </td>
-                                <td>
-                                    <div class="fw-bold">${item.employeeName}</div>
-                                    <span class="badge bg-light text-dark border font-monospace">${item.employeeCode}</span>
-                                </td>
-                                <td class="text-muted">${item.departmentName || '--'}</td>
-                                <td class="text-center">${typeBadge}</td>
-                                <td>
-                                    <span class="badge bg-dark bg-opacity-10 text-dark border font-monospace">${item.deviceId || 'CAM-AI'}</span>
-                                </td>
-                            </tr>
-                        `;
-                    }).join('');
+                    cachedFaceLogs = res.data || [];
+                    renderRecentFaceLogs();
                 } catch (e) {
                     console.error('Error loading face logs:', e);
                 }
+            }
+
+            function renderRecentFaceLogs() {
+                const tbody = document.getElementById('face-logs-table-body');
+                if (!tbody) return;
+
+                if (cachedFaceLogs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-muted">Chưa có lượt quét khuôn mặt nào. Hãy bấm "Quét Khuôn Mặt" hoặc chạy <code>camera_client.py</code>!</td></tr>';
+                    return;
+                }
+
+                const kw = (document.getElementById('filter-face-keyword')?.value || '').trim().toLowerCase();
+                const deptFilter = document.getElementById('filter-face-department')?.value || '';
+                const typeFilter = document.getElementById('filter-face-type')?.value || '';
+
+                const filtered = cachedFaceLogs.filter(item => {
+                    if (kw) {
+                        const mName = (item.employeeName || '').toLowerCase().includes(kw);
+                        const mCode = (item.employeeCode || '').toLowerCase().includes(kw);
+                        const mDev = (item.deviceId || '').toLowerCase().includes(kw);
+                        if (!mName && !mCode && !mDev) return false;
+                    }
+                    if (deptFilter && (item.departmentName || '') !== deptFilter) return false;
+                    if (typeFilter && item.type !== typeFilter) return false;
+                    return true;
+                });
+
+                if (filtered.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Không có lượt quét khuôn mặt nào khớp với bộ lọc.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = filtered.map(item => {
+                    const isIn = item.type === 'IN';
+                    const typeBadge = isIn
+                        ? '<span class="badge bg-success"><i class="bi bi-box-arrow-in-right me-1"></i>IN</span>'
+                        : '<span class="badge bg-danger"><i class="bi bi-box-arrow-right me-1"></i>OUT</span>';
+                    return `
+                        <tr>
+                            <td class="ps-3 font-monospace">
+                                <div class="fw-bold text-dark">${item.time}</div>
+                                <div class="text-muted" style="font-size: 0.72rem;">${item.workDate}</div>
+                            </td>
+                            <td>
+                                <div class="fw-bold">${item.employeeName}</div>
+                                <span class="badge bg-light text-dark border font-monospace">${item.employeeCode}</span>
+                            </td>
+                            <td class="text-muted">${item.departmentName || '--'}</td>
+                            <td class="text-center">${typeBadge}</td>
+                            <td>
+                                <span class="badge bg-dark bg-opacity-10 text-dark border font-monospace">${item.deviceId || 'CAM-AI'}</span>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
             }
 
             let webcamAutoRecognizeTimer = null;

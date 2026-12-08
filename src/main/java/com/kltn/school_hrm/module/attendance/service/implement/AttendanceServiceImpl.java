@@ -252,7 +252,18 @@ public class AttendanceServiceImpl implements AttendanceService {
     @Override
     @Transactional(readOnly = true)
     public List<AttendanceResponse> getAttendancesByDate(LocalDate workDate) {
-        return attendanceRepository.findByWorkDate(workDate).stream()
+        return attendanceRepository.findAllByWorkDateWithEmployee(workDate).stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AttendanceResponse> getAttendancesByDateRange(LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BusinessException("Ngày bắt đầu không thể sau ngày kết thúc.");
+        }
+        return attendanceRepository.findAllByWorkDateBetweenWithEmployee(from, to).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -283,11 +294,16 @@ public class AttendanceServiceImpl implements AttendanceService {
     }
 
     private AttendanceResponse mapToResponse(Attendance attendance) {
+        Employee emp = attendance.getEmployee();
         return AttendanceResponse.builder()
                 .id(attendance.getId())
-                .employeeId(attendance.getEmployee().getId())
-                .employeeCode(attendance.getEmployee().getEmployeeCode())
-                .employeeName(attendance.getEmployee().getFullName())
+                .employeeId(emp.getId())
+                .employeeCode(emp.getEmployeeCode())
+                .employeeName(emp.getFullName())
+                .departmentId(emp.getDepartment() != null ? emp.getDepartment().getId() : null)
+                .departmentName(emp.getDepartment() != null ? emp.getDepartment().getName() : null)
+                .positionId(emp.getPosition() != null ? emp.getPosition().getId() : null)
+                .positionName(emp.getPosition() != null ? emp.getPosition().getName() : null)
                 .workDate(attendance.getWorkDate())
                 .checkIn(attendance.getCheckIn())
                 .checkOut(attendance.getCheckOut())
