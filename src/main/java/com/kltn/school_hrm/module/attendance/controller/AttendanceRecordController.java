@@ -2,6 +2,7 @@ package com.kltn.school_hrm.module.attendance.controller;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
@@ -75,5 +76,17 @@ public class AttendanceRecordController {
             @RequestParam Long employeeId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate workDate) {
         return ResponseEntity.ok(recordService.reAggregate(employeeId, workDate));
+    }
+
+    /**
+     * HR trigger re-aggregate cho TẤT CẢ nhân viên trong khoảng ngày [fromDate, toDate].
+     * POST /api/attendance-records/re-aggregate-all?fromDate=2026-12-01&toDate=2026-12-04
+     */
+    @PostMapping("/api/attendance-records/re-aggregate-all")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
+    public ResponseEntity<Map<String, Object>> reAggregateAll(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        return ResponseEntity.ok(recordService.reAggregateAll(fromDate, toDate));
     }
 }

@@ -424,25 +424,25 @@
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title fw-bold">Re-aggregate Ngày công từ Raw Logs</h5>
+                        <h5 class="modal-title fw-bold">Re-aggregate Ngày công Toàn trường</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body">
-                        <p class="small text-muted">Hệ thống sẽ gom lại tất cả raw logs quẹt thẻ của nhân viên trong ngày chỉ định, khử trùng lặp và tính toán lại ngày công.</p>
-                        <div class="mb-3">
-                            <label class="form-label required">Nhân viên *</label>
-                            <select id="reagg-employeeId" class="form-select" required>
-                                <option value="">-- Chọn nhân sự --</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label required">Ngày làm việc *</label>
-                            <input type="date" id="reagg-workDate" class="form-control" required>
+                        <p class="small text-muted">Hệ thống sẽ gom lại raw logs quẹt thẻ và tính toán lại ngày công cho <strong>tất cả nhân viên</strong> trong khoảng ngày đã chọn (tối đa 93 ngày/lần).</p>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label required small fw-semibold">Từ ngày (fromDate) *</label>
+                                <input type="date" id="reagg-fromDate" class="form-control" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label required small fw-semibold">Đến ngày (toDate) *</label>
+                                <input type="date" id="reagg-toDate" class="form-control" required>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
-                        <button type="button" class="btn btn-warning text-dark fw-semibold" onclick="executeReAggregate()">
+                        <button type="button" class="btn btn-warning text-dark fw-semibold" id="btn-run-reaggregate" onclick="executeReAggregate()">
                             <i class="bi bi-play-circle me-1"></i> Bắt đầu Re-aggregate
                         </button>
                     </div>
@@ -755,19 +755,16 @@
                     if (res && res.data && res.data.content) {
                         employeeList = res.data.content;
                         const sel1 = document.getElementById('att-employeeId');
-                        const sel2 = document.getElementById('reagg-employeeId');
                         const sel3 = document.getElementById('sim-face-employee');
                         const sel4 = document.getElementById('assign-employeeId');
                         const sel5 = document.getElementById('filter-asg-employee');
-                        sel1.innerHTML = '<option value="">-- Chọn nhân sự --</option>';
-                        sel2.innerHTML = '<option value="">-- Chọn nhân sự --</option>';
+                        if (sel1) sel1.innerHTML = '<option value="">-- Chọn nhân sự --</option>';
                         if (sel3) sel3.innerHTML = '<option value="">-- Chọn nhân viên để quét khuôn mặt --</option>';
                         if (sel4) sel4.innerHTML = '<option value="">-- Chọn nhân viên --</option>';
                         if (sel5) sel5.innerHTML = '<option value="">-- Tất cả nhân viên --</option>';
                         employeeList.forEach(emp => {
                             const opt = `<option value="${emp.id}">${emp.fullName} (${emp.employeeCode})</option>`;
-                            sel1.innerHTML += opt;
-                            sel2.innerHTML += opt;
+                            if (sel1) sel1.innerHTML += opt;
                             if (sel4) sel4.innerHTML += opt;
                             if (sel5) sel5.innerHTML += opt;
                             if (sel3) {
@@ -889,27 +886,50 @@
             }
 
             function openReAggregateModal() {
-                document.getElementById('reagg-workDate').value = document.getElementById('record-fromDate').value;
+                const today = getLocalDateIso();
+                document.getElementById('reagg-fromDate').value = document.getElementById('record-fromDate').value || today;
+                document.getElementById('reagg-toDate').value = document.getElementById('record-toDate').value || today;
                 openModal('reAggregateModal');
             }
 
             async function executeReAggregate() {
-                const empId = document.getElementById('reagg-employeeId').value;
-                const workDate = document.getElementById('reagg-workDate').value;
-                if (!empId || !workDate) {
-                    showAlert('Vui lòng chọn nhân viên và ngày công!', 'warning');
+                const fromDate = document.getElementById('reagg-fromDate').value;
+                const toDate = document.getElementById('reagg-toDate').value;
+                if (!fromDate || !toDate) {
+                    showAlert('Vui lòng chọn đầy đủ Từ ngày và Đến ngày!', 'warning');
+                    return;
+                }
+                if (fromDate > toDate) {
+                    showAlert('Ngày bắt đầu không được sau ngày kết thúc!', 'warning');
                     return;
                 }
 
+                const btn = document.getElementById('btn-run-reaggregate');
+                const origHtml = btn ? btn.innerHTML : '';
+                if (btn) {
+                    btn.disabled = true;
+                    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang tổng hợp...';
+                }
+
                 try {
-                    await fetchApi(`/api/attendance-records/re-aggregate?employeeId=${empId}&workDate=${workDate}`, {
+                    const res = await fetchApi(`/api/attendance-records/re-aggregate-all?fromDate=${fromDate}&toDate=${toDate}`, {
                         method: 'POST'
                     });
-                    showAlert('Re-aggregate thành công!', 'success');
+                    const msg = (res && res.message)
+                        ? res.message
+                        : `Re-aggregate thành công từ ${fromDate} đến ${toDate}!`;
+                    showAlert(msg, 'success');
                     closeModal('reAggregateModal');
+                    document.getElementById('record-fromDate').value = fromDate;
+                    document.getElementById('record-toDate').value = toDate;
                     loadAttendanceRecords();
                 } catch (e) {
                     console.error('Re-aggregate error', e);
+                } finally {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = origHtml;
+                    }
                 }
             }
 

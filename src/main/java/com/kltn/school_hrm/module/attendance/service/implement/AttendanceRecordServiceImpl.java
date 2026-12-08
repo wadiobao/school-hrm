@@ -1,7 +1,12 @@
 package com.kltn.school_hrm.module.attendance.service.implement;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -10,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.kltn.school_hrm.module.attendance.dto.response.AttendanceRecordResponse;
 import com.kltn.school_hrm.module.attendance.dto.response.AttendanceSessionResponse;
 import com.kltn.school_hrm.module.attendance.entity.AttendanceRecord;
+import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.shared.exception.custom.ResourceNotFoundException;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRecordRepository;
@@ -78,6 +84,44 @@ public class AttendanceRecordServiceImpl implements AttendanceRecordService {
                     + employeeId + " ngày=" + workDate);
         }
         return mapToResponse(record);
+    }
+
+    @Override
+    public Map<String, Object> reAggregateAll(LocalDate fromDate, LocalDate toDate) {
+        if (fromDate == null || toDate == null) {
+            throw new BusinessException("Vui lòng chọn đầy đủ ngày bắt đầu và ngày kết thúc.");
+        }
+        validateDateRange(fromDate, toDate);
+        long totalDays = ChronoUnit.DAYS.between(fromDate, toDate) + 1;
+        if (totalDays > 93) {
+            throw new BusinessException("Khoảng thời gian Re-aggregate tối đa là 93 ngày (3 tháng) mỗi lần chạy.");
+        }
+
+        List<Employee> employees = employeeRepository.findAll();
+        int aggregatedRecords = 0;
+        Set<Long> affectedEmployeeIds = new HashSet<>();
+
+        for (LocalDate date = fromDate; !date.isAfter(toDate); date = date.plusDays(1)) {
+            for (Employee emp : employees) {
+                AttendanceRecord rec = aggregationService.aggregate(emp.getId(), date);
+                if (rec != null) {
+                    aggregatedRecords++;
+                    affectedEmployeeIds.add(emp.getId());
+                }
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("fromDate", fromDate.toString());
+        result.put("toDate", toDate.toString());
+        result.put("totalDays", totalDays);
+        result.put("totalEmployees", employees.size());
+        result.put("affectedEmployees", affectedEmployeeIds.size());
+        result.put("aggregatedRecords", aggregatedRecords);
+        result.put("message", String.format(
+                "Đã Re-aggregate %d bản ghi công của %d nhân viên từ %s đến %s.",
+                aggregatedRecords, affectedEmployeeIds.size(), fromDate, toDate));
+        return result;
     }
 
     // ─── mapper ────────────────────────────────────────────────────────────

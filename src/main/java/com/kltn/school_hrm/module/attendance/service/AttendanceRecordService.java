@@ -2,6 +2,7 @@ package com.kltn.school_hrm.module.attendance.service;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import com.kltn.school_hrm.module.attendance.dto.response.AttendanceRecordResponse;
 
@@ -35,4 +36,9 @@ public interface AttendanceRecordService {
      * HR thủ công trigger re-aggregate một ngày (chạy lại Aggregation từ raw logs)
      */
     AttendanceRecordResponse reAggregate(Long employeeId, LocalDate workDate);
+
+    /**
+     * HR thủ công trigger re-aggregate cho TẤT CẢ nhân viên trong khoảng ngày [fromDate, toDate].
+     */
+    Map<String, Object> reAggregateAll(LocalDate fromDate, LocalDate toDate);
 }
