@@ -341,6 +341,8 @@ public class PayrollServiceImpl implements PayrollService {
         snapshot.setSnapshotPaidWorkDays(payroll.getPaidWorkDays());
         snapshot.setSnapshotTotalTeachingHours(payroll.getTotalTeachingHours());
         snapshot.setSnapshotUnpaidLeaveDays(payroll.getSnapshotUnpaidLeaveDays());
+        snapshot.setSnapshotLateCount(payroll.getSnapshotLateCount());
+        snapshot.setSnapshotLateMinutes(payroll.getSnapshotLateMinutes());
         snapshot.setSnapshotTaxableIncome(payroll.getSnapshotTaxableIncome());
         snapshot.setPolicyVersion(payroll.getPolicyVersion());
         snapshot.setSnapshotGrossSalary(payroll.getGrossSalary());
@@ -422,6 +424,8 @@ public class PayrollServiceImpl implements PayrollService {
                 .paidWorkDays(p.getPaidWorkDays())
                 .totalTeachingHours(p.getTotalTeachingHours())
                 .snapshotUnpaidLeaveDays(p.getSnapshotUnpaidLeaveDays())
+                .snapshotLateCount(p.getSnapshotLateCount())
+                .snapshotLateMinutes(p.getSnapshotLateMinutes())
                 .snapshotTaxableIncome(p.getSnapshotTaxableIncome())
                 .policyVersion(p.getPolicyVersion())
                 .grossSalary(p.getGrossSalary())

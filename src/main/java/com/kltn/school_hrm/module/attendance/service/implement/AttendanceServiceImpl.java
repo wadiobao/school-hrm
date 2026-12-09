@@ -40,6 +40,7 @@ public class AttendanceServiceImpl implements AttendanceService {
     private final EmployeeShiftAssignmentRepository assignmentRepository;
     private final AttendanceCalculationService calculationService;
     private final AttendanceAggregationService aggregationService;
+    private final TimetableScheduleResolver timetableScheduleResolver;
 
     @Override
     public AttendanceResponse checkIn(CheckInRequest request) {
@@ -50,15 +51,22 @@ public class AttendanceServiceImpl implements AttendanceService {
         LocalDateTime checkInTime = request.getCheckInTime() != null ? request.getCheckInTime() : LocalDateTime.now();
         LocalDate workDate = aggregationService.resolveBusinessDate(employee.getId(), checkInTime);
 
-        // 2. Tìm ca làm việc hợp lệ áp dụng cho nhân viên trong ngày này (service.md)
+        // 2. Xác định khung giờ chuẩn: ưu tiên TKB PUBLISHED, fallback về ca làm việc cố định
         EmployeeShiftAssignment assignment = assignmentRepository.findApplicableAssignment(
                 employee.getId(),
                 workDate.getDayOfWeek(),
                 workDate
-        ).orElseThrow(() -> new BusinessException("Nhân viên không có lịch phân công ca làm việc nào cho ngày " + workDate));
+        ).orElse(null);
 
-        Shift shift = assignment.getShift();
-        if (!Boolean.TRUE.equals(shift.getIsActive())) {
+        TimetableScheduleResolver.ResolvedSchedule resolved = timetableScheduleResolver.resolveSchedule(
+                employee.getId(), workDate, assignment);
+
+        if (resolved.effectiveShift() == null && !resolved.freeTimetableDay()) {
+            throw new BusinessException("Nhân viên không có lịch phân công ca làm việc hay lịch TKB nào cho ngày " + workDate);
+        }
+
+        Shift shift = resolved.effectiveShift();
+        if (shift != null && !Boolean.TRUE.equals(shift.getIsActive())) {
             throw new BusinessException("Ca làm việc " + shift.getName() + " hiện đang không hoạt động (inactive).");
         }
 
@@ -84,9 +92,14 @@ public class AttendanceServiceImpl implements AttendanceService {
         }
 
         // 5. Tính toán sơ bộ trạng thái check-in (ví dụ xem có muộn không)
-        AttendanceCalculationResult calcResult = calculationService.calculate(attendance, shift);
-        attendance.setLateMinutes(calcResult.getLateMinutes());
-        attendance.setStatus(calcResult.getStatus());
+        if (shift != null) {
+            AttendanceCalculationResult calcResult = calculationService.calculate(attendance, shift);
+            attendance.setLateMinutes(calcResult.getLateMinutes());
+            attendance.setStatus(calcResult.getStatus());
+        } else {
+            attendance.setLateMinutes(0);
+            attendance.setStatus(AttendanceStatus.PRESENT);
+        }
 
         attendance = attendanceRepository.save(attendance);
         return mapToResponse(attendance);
@@ -123,19 +136,24 @@ public class AttendanceServiceImpl implements AttendanceService {
             attendance.setDeviceId(request.getDeviceId());
         }
 
-        // 5. Lấy ca làm việc và tính toán kết quả chấm công tổng thể qua AttendanceCalculationService
+        // 5. Lấy khung giờ TKB hoặc ca làm việc và tính toán kết quả chấm công tổng thể
         EmployeeShiftAssignment assignment = assignmentRepository.findApplicableAssignment(
                 attendance.getEmployee().getId(),
                 workDate.getDayOfWeek(),
                 workDate
         ).orElse(null);
 
-        if (assignment != null && assignment.getShift() != null) {
-            AttendanceCalculationResult calcResult = calculationService.calculate(attendance, assignment.getShift());
+        TimetableScheduleResolver.ResolvedSchedule resolved = timetableScheduleResolver.resolveSchedule(
+                attendance.getEmployee().getId(), workDate, assignment);
+
+        if (resolved.effectiveShift() != null) {
+            AttendanceCalculationResult calcResult = calculationService.calculate(attendance, resolved.effectiveShift());
             attendance.setLateMinutes(calcResult.getLateMinutes());
             attendance.setEarlyLeaveMinutes(calcResult.getEarlyLeaveMinutes());
             attendance.setStatus(calcResult.getStatus());
         } else {
+            attendance.setLateMinutes(0);
+            attendance.setEarlyLeaveMinutes(0);
             attendance.setStatus(AttendanceStatus.PRESENT);
         }
 
@@ -295,6 +313,13 @@ public class AttendanceServiceImpl implements AttendanceService {
 
     private AttendanceResponse mapToResponse(Attendance attendance) {
         Employee emp = attendance.getEmployee();
+        String windowLabel = null;
+        if (emp != null && attendance.getWorkDate() != null) {
+            EmployeeShiftAssignment assignment = assignmentRepository.findApplicableAssignment(
+                    emp.getId(), attendance.getWorkDate().getDayOfWeek(), attendance.getWorkDate()).orElse(null);
+            windowLabel = timetableScheduleResolver.resolveSchedule(
+                    emp.getId(), attendance.getWorkDate(), assignment).label();
+        }
         return AttendanceResponse.builder()
                 .id(attendance.getId())
                 .employeeId(emp.getId())
@@ -311,6 +336,7 @@ public class AttendanceServiceImpl implements AttendanceService {
                 .status(attendance.getStatus())
                 .lateMinutes(attendance.getLateMinutes())
                 .earlyLeaveMinutes(attendance.getEarlyLeaveMinutes())
+                .scheduleWindowLabel(windowLabel)
                 .build();
     }
 }

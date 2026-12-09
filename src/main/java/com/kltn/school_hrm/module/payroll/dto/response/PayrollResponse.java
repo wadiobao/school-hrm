@@ -35,6 +35,8 @@ public class PayrollResponse {
     private BigDecimal paidWorkDays;
     private BigDecimal totalTeachingHours;
     private BigDecimal snapshotUnpaidLeaveDays;
+    private Integer snapshotLateCount;
+    private Integer snapshotLateMinutes;
     private BigDecimal snapshotTaxableIncome;
     private String policyVersion;
 

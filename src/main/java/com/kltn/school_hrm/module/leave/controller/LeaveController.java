@@ -1,7 +1,9 @@
 package com.kltn.school_hrm.module.leave.controller;
 
+import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,6 +24,7 @@ import com.kltn.school_hrm.module.leave.dto.request.LeaveCreateRequest;
 import com.kltn.school_hrm.module.leave.dto.request.LeaveDecisionRequest;
 import com.kltn.school_hrm.module.leave.dto.response.LeaveBalanceResponse;
 import com.kltn.school_hrm.module.leave.dto.response.LeaveResponse;
+import com.kltn.school_hrm.module.leave.dto.response.SubstituteAvailabilityResponse;
 import com.kltn.school_hrm.module.leave.service.LeaveBalanceService;
 import com.kltn.school_hrm.module.leave.service.LeaveRequestService;
 import com.kltn.school_hrm.shared.configuration.dto.CustomPrincipal;
@@ -115,6 +118,20 @@ public class LeaveController {
 	public ResponseEntity<ApiResponse<List<LeaveResponse>>> processOverdueLeaveRequests() {
 		return ResponseEntity.ok(ApiResponse.success(leaveService.processOverdueLeaveRequests(),
 				"Overdue leave requests processed successfully"));
+	}
+
+	/**
+	 * GET /api/v1/leaves/substitute-availability — Tra cứu danh sách giáo viên dạy thay
+	 * trong cùng Khoa/Bộ môn kèm lịch rảnh Thời khóa biểu và kiểm tra xung đột tiết dạy.
+	 */
+	@GetMapping("/substitute-availability")
+	public ResponseEntity<ApiResponse<SubstituteAvailabilityResponse>> getSubstituteAvailability(
+			@RequestParam Long requesterId,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+		return ResponseEntity.ok(ApiResponse.success(
+				leaveService.getSubstituteAvailability(requesterId, startDate, endDate),
+				"Lấy danh sách giáo viên dạy thay cùng khoa và lịch rảnh thành công"));
 	}
 
 	/**

@@ -114,52 +114,84 @@
 
         <!-- Create Leave Request Modal -->
         <div class="modal fade" id="leaveModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title fw-bold">Tạo đơn xin nghỉ phép</h5>
+                        <h5 class="modal-title fw-bold"><i class="bi bi-calendar2-plus text-primary me-2"></i>Tạo đơn xin nghỉ phép</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body">
                         <form id="leaveForm">
-                            <div class="mb-3">
-                                <label class="form-label required">Nhân viên / Giáo viên xin nghỉ *</label>
-                                <select id="leave-employeeId" class="form-select" required>
-                                    <option value="">-- Chọn nhân viên --</option>
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label required">Loại nghỉ *</label>
-                                <select id="leave-type" class="form-select" required>
-                                    <option value="PERSONAL">Nghỉ việc riêng / Công tác</option>
-                                    <option value="SICK">Nghỉ ốm</option>
-                                    <option value="EMERGENCY">Nghỉ đột xuất</option>
-                                    <option value="MATERNITY">Nghỉ thai sản</option>
-                                </select>
-                            </div>
-                            <div class="row g-2 mb-3">
-                                <div class="col-6">
-                                    <label class="form-label required">Từ ngày *</label>
-                                    <input type="date" id="leave-startDate" class="form-control" required>
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-7">
+                                    <label class="form-label required fw-semibold small">Nhân viên / Giáo viên xin nghỉ *</label>
+                                    <select id="leave-employeeId" class="form-select" onchange="onLeaveEmployeeChanged()" required>
+                                        <option value="">-- Chọn nhân viên --</option>
+                                    </select>
                                 </div>
-                                <div class="col-6">
-                                    <label class="form-label required">Đến ngày *</label>
-                                    <input type="date" id="leave-endDate" class="form-control" required>
+                                <div class="col-md-5">
+                                    <label class="form-label required fw-semibold small">Loại nghỉ *</label>
+                                    <select id="leave-type" class="form-select" required>
+                                        <option value="PERSONAL">Nghỉ việc riêng / Công tác</option>
+                                        <option value="SICK">Nghỉ ốm</option>
+                                        <option value="EMERGENCY">Nghỉ đột xuất</option>
+                                        <option value="MATERNITY">Nghỉ thai sản</option>
+                                    </select>
                                 </div>
                             </div>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-sm-6">
+                                    <label class="form-label required fw-semibold small">Từ ngày *</label>
+                                    <input type="date" id="leave-startDate" class="form-control" onchange="onLeaveDateChanged('START')" required>
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="form-label required fw-semibold small">Đến ngày *</label>
+                                    <input type="date" id="leave-endDate" class="form-control" onchange="onLeaveDateChanged('END')" required>
+                                </div>
+                            </div>
+
                             <div class="mb-3 p-3 rounded-3 bg-light border">
-                                <label class="form-label fw-bold text-primary mb-2">Phương án dạy bù (Bắt buộc) *</label>
+                                <label class="form-label fw-bold text-primary mb-2">
+                                    <i class="bi bi-arrow-left-right me-1"></i>Phương án dạy bù (Bắt buộc) *
+                                </label>
                                 <select id="leave-compensationType" class="form-select mb-3" onchange="onCompensationTypeChanged()" required>
-                                    <option value="SUBSTITUTE">Có giáo viên dạy thay / dạy bù</option>
+                                    <option value="SUBSTITUTE">Có giáo viên dạy thay / dạy bù (Cùng Khoa / Bộ môn)</option>
                                     <option value="MAKEUP_OTHER_DAY">Giáo viên tự dạy bù hôm khác</option>
                                 </select>
 
                                 <div id="comp-substitute-group">
-                                    <label class="form-label small fw-semibold required">Chọn giáo viên dạy thay *</label>
-                                    <select id="leave-substituteTeacherId" class="form-select">
-                                        <option value="">-- Chọn giáo viên dạy thay --</option>
-                                    </select>
-                                    <div class="form-text">Giáo viên dạy thay sẽ tự động được ghi nhận tiết dạy thay để tính thưởng dạy thêm.</div>
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-md-5">
+                                            <label class="form-label small fw-semibold d-flex justify-content-between align-items-center mb-1">
+                                                <span>Bộ lọc Khoa / Bộ môn</span>
+                                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle" style="font-size: 0.68rem;">
+                                                    <i class="bi bi-lock-fill me-1"></i>Cùng khoa
+                                                </span>
+                                            </label>
+                                            <select id="leave-sub-department" class="form-select form-select-sm bg-white fw-semibold text-dark" disabled>
+                                                <option value="">-- Đang xác định khoa --</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-7">
+                                            <label class="form-label small fw-semibold required mb-1">Chọn giáo viên dạy thay cùng khoa *</label>
+                                            <select id="leave-substituteTeacherId" class="form-select form-select-sm" onchange="onSubstituteTeacherSelected()">
+                                                <option value="">-- Chọn giáo viên dạy thay --</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <!-- Tóm tắt tiết cần bàn giao của người xin nghỉ -->
+                                    <div id="requester-lessons-box" class="mb-2 d-none"></div>
+
+                                    <!-- Panel theo dõi lịch rảnh Thời khóa biểu của Giáo viên dạy thay -->
+                                    <div id="substitute-schedule-panel" class="mt-2">
+                                        <div class="text-muted small fst-italic">Chọn giáo viên dạy thay để xem chi tiết lịch rảnh các ngày trong tuần từ Thời khóa biểu.</div>
+                                    </div>
+
+                                    <div class="form-text mt-2">
+                                        <i class="bi bi-info-circle me-1"></i>Chỉ hiển thị giáo viên thuộc cùng Khoa/Bộ môn. Giáo viên dạy thay sẽ tự động được ghi nhận tiết dạy thay để tính thưởng dạy thêm.
+                                    </div>
                                 </div>
 
                                 <div id="comp-makeup-group" class="d-none">
@@ -173,15 +205,17 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="mb-3">
-                                <label class="form-label">Lý do xin nghỉ</label>
-                                <textarea id="leave-reason" rows="3" class="form-control" placeholder="Trình bày lý do xin nghỉ..."></textarea>
+                            <div class="mb-2">
+                                <label class="form-label fw-semibold small">Lý do xin nghỉ</label>
+                                <textarea id="leave-reason" rows="2" class="form-control" placeholder="Trình bày lý do xin nghỉ..."></textarea>
                             </div>
                         </form>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
-                        <button type="button" class="btn btn-primary" onclick="submitLeaveRequest()">Gửi đơn</button>
+                        <button type="button" class="btn btn-primary" id="btn-submit-leave" onclick="submitLeaveRequest()">
+                            <i class="bi bi-send-check me-1"></i> Gửi đơn
+                        </button>
                     </div>
                 </div>
             </div>
@@ -224,6 +258,10 @@
             let allLeaveRequests = [];
             let currentFilterStatus = 'ALL';
             let employeeList = [];
+            let currentSubAvailability = null;
+
+            const DOW_SHORT_LABELS = { 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6', 6: 'T7', 7: 'CN' };
+            const DOW_FULL_LABELS = { 1: 'Thứ 2', 2: 'Thứ 3', 3: 'Thứ 4', 4: 'Thứ 5', 5: 'Thứ 6', 6: 'Thứ 7', 7: 'Chủ nhật' };
 
             document.addEventListener('DOMContentLoaded', async () => {
                 await loadEmployees();
@@ -253,25 +291,315 @@
                     subGroup.classList.remove('d-none');
                     makeupGroup.classList.add('d-none');
                 }
+                updateSubmitButtonEligibility();
             }
 
             async function loadEmployees() {
                 try {
-                    const res = await fetchApi('/api/v1/employees?size=100');
+                    const res = await fetchApi('/api/v1/employees?size=200');
                     if (res && res.data && res.data.content) {
                         employeeList = res.data.content;
                         const selEmp = document.getElementById('leave-employeeId');
-                        const selSub = document.getElementById('leave-substituteTeacherId');
+                        selEmp.innerHTML = '<option value="">-- Chọn nhân viên --</option>';
 
                         employeeList.forEach(emp => {
-                            const opt = `<option value="${emp.id}">${emp.fullName} (${emp.employeeCode})</option>`;
-                            selEmp.innerHTML += opt;
-                            selSub.innerHTML += opt;
+                            const deptSuffix = emp.departmentName ? ` - ${emp.departmentName}` : '';
+                            selEmp.innerHTML += `<option value="${emp.id}">${emp.fullName} (${emp.employeeCode}${deptSuffix})</option>`;
                         });
                     }
                 } catch (e) {
                     console.error('Error loading employees for leaves', e);
                 }
+            }
+
+            function onLeaveEmployeeChanged() {
+                loadSubstituteAvailability(false);
+            }
+
+            function onLeaveDateChanged(which) {
+                const startEl = document.getElementById('leave-startDate');
+                const endEl = document.getElementById('leave-endDate');
+                if (which === 'START' && startEl.value && (!endEl.value || endEl.value < startEl.value)) {
+                    endEl.value = startEl.value;
+                }
+                loadSubstituteAvailability(true);
+            }
+
+            async function loadSubstituteAvailability(preserveSelection = true) {
+                const requesterId = document.getElementById('leave-employeeId').value;
+                const startDate = document.getElementById('leave-startDate').value;
+                const endDate = document.getElementById('leave-endDate').value;
+                const selDept = document.getElementById('leave-sub-department');
+                const selSub = document.getElementById('leave-substituteTeacherId');
+                const lessonsBox = document.getElementById('requester-lessons-box');
+                const panel = document.getElementById('substitute-schedule-panel');
+
+                const previousSelectedSubId = preserveSelection ? selSub.value : '';
+
+                if (!requesterId) {
+                    currentSubAvailability = null;
+                    selDept.innerHTML = '<option value="">-- Chọn người xin nghỉ trước --</option>';
+                    selSub.innerHTML = '<option value="">-- Chọn người xin nghỉ trước --</option>';
+                    lessonsBox.classList.add('d-none');
+                    panel.innerHTML = '<div class="text-muted small fst-italic">Vui lòng chọn nhân viên / giáo viên xin nghỉ để lọc đồng nghiệp cùng khoa.</div>';
+                    updateSubmitButtonEligibility();
+                    return;
+                }
+
+                panel.innerHTML = '<div class="text-muted small py-2"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Đang đối chiếu Thời khóa biểu của Khoa / Bộ môn...</div>';
+
+                try {
+                    const params = new URLSearchParams({ requesterId });
+                    if (startDate && endDate && startDate <= endDate) {
+                        params.append('startDate', startDate);
+                        params.append('endDate', endDate);
+                    }
+                    const res = await fetchApi(`/api/v1/leaves/substitute-availability?${params.toString()}`);
+                    currentSubAvailability = (res && res.data) ? res.data : null;
+                    if (!currentSubAvailability) return;
+
+                    // 1. Khóa cứng bộ lọc Khoa / Bộ môn theo người xin nghỉ
+                    const deptLabel = currentSubAvailability.departmentName || 'Chưa phân bổ Khoa';
+                    selDept.innerHTML = `<option value="${currentSubAvailability.departmentId || ''}">${deptLabel}</option>`;
+
+                    // 2. Hiển thị tóm tắt các tiết cần dạy thay của người xin nghỉ (nếu đã chọn ngày)
+                    renderRequesterLessonsSummary(currentSubAvailability, startDate, endDate);
+
+                    // 3. Đổ danh sách giáo viên dạy thay thuộc đúng Khoa đó
+                    const candidates = currentSubAvailability.candidates || [];
+                    if (candidates.length === 0) {
+                        selSub.innerHTML = `<option value="">-- Không có giáo viên khác đang làm việc trong ${deptLabel} --</option>`;
+                        panel.innerHTML = `<div class="alert alert-warning py-2 px-3 small mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Không tìm thấy giáo viên dạy thay khả dụng trong <strong>${deptLabel}</strong>. Bạn có thể chuyển sang phương án <strong>"Giáo viên tự dạy bù hôm khác"</strong>.</div>`;
+                        updateSubmitButtonEligibility();
+                        return;
+                    }
+
+                    const hasDateRange = Boolean(startDate && endDate && startDate <= endDate);
+                    selSub.innerHTML = '<option value="">-- Chọn giáo viên dạy thay trong ' + deptLabel + ' --</option>' +
+                        candidates.map(c => {
+                            const freeDaysText = (c.freeDaysOfWeek && c.freeDaysOfWeek.length > 0)
+                                ? `Rảnh cả ngày: ${c.freeDaysOfWeek.map(d => DOW_SHORT_LABELS[d] || d).join(', ')}`
+                                : 'Có tiết T2-T7';
+                            let statusPrefix = '';
+                            let statusSuffix = `${c.totalWeeklyPeriods} tiết/tuần • ${freeDaysText}`;
+
+                            if (hasDateRange) {
+                                if (c.eligible) {
+                                    statusPrefix = '✓ ';
+                                    statusSuffix = c.availabilityStatus === 'FREE_ON_TARGET_DAYS'
+                                        ? `Rảnh cả ngày nghỉ (${freeDaysText})`
+                                        : `Trống tiết cần dạy (${freeDaysText})`;
+                                } else if (c.availabilityStatus === 'ON_LEAVE') {
+                                    statusPrefix = '✕ ';
+                                    statusSuffix = 'Đang nghỉ phép trùng ngày';
+                                } else {
+                                    statusPrefix = '✕ ';
+                                    statusSuffix = `Trùng lịch TKB (${c.conflicts ? c.conflicts.length : 1} tiết)`;
+                                }
+                            }
+                            return `<option value="${c.employeeId}">${statusPrefix}${c.fullName} (${c.employeeCode}) — ${statusSuffix}</option>`;
+                        }).join('');
+
+                    // Giữ lại lựa chọn trước đó hoặc tự động gợi ý giáo viên đủ điều kiện đầu tiên
+                    const stillExists = previousSelectedSubId && candidates.some(c => String(c.employeeId) === String(previousSelectedSubId));
+                    if (stillExists) {
+                        selSub.value = previousSelectedSubId;
+                    } else {
+                        const firstEligible = candidates.find(c => c.eligible);
+                        selSub.value = firstEligible ? String(firstEligible.employeeId) : String(candidates[0].employeeId);
+                    }
+
+                    onSubstituteTeacherSelected();
+                } catch (e) {
+                    console.error('Error loading substitute availability', e);
+                    panel.innerHTML = '<div class="text-danger small">Không thể tải dữ liệu Thời khóa biểu của khoa.</div>';
+                }
+            }
+
+            function renderRequesterLessonsSummary(avail, startDate, endDate) {
+                const lessonsBox = document.getElementById('requester-lessons-box');
+                if (!lessonsBox) return;
+                if (!startDate || !endDate || startDate > endDate) {
+                    lessonsBox.classList.add('d-none');
+                    lessonsBox.innerHTML = '';
+                    return;
+                }
+
+                const lessons = avail.requesterLessonsInRange || [];
+                lessonsBox.classList.remove('d-none');
+                if (lessons.length === 0) {
+                    lessonsBox.innerHTML = `
+                        <div class="p-2 rounded bg-white border small text-muted">
+                            <i class="bi bi-calendar2-check text-secondary me-1"></i>
+                            <strong>Tiết cần bàn giao (${formatDate(startDate)} → ${formatDate(endDate)}):</strong> Không có tiết dạy cố định trên Thời khóa biểu.
+                        </div>`;
+                    return;
+                }
+
+                // Gom theo ngày để hiển thị gọn
+                const byDate = {};
+                lessons.forEach(item => {
+                    if (!byDate[item.date]) {
+                        byDate[item.date] = { dow: item.dayOfWeek, items: [] };
+                    }
+                    byDate[item.date].items.push(item);
+                });
+
+                const badges = Object.entries(byDate).map(([dt, group]) => {
+                    const pList = group.items.map(i => `T${i.periodNumber} (${i.schoolClassName || i.subjectName || ''})`).join(', ');
+                    return `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle fw-normal me-1 mb-1">
+                                <strong>${DOW_FULL_LABELS[group.dow] || ''} (${formatDate(dt)}):</strong> ${pList}
+                            </span>`;
+                }).join('');
+
+                lessonsBox.innerHTML = `
+                    <div class="p-2 rounded bg-white border small">
+                        <div class="fw-semibold text-dark mb-1">
+                            <i class="bi bi-journal-bookmark-fill text-primary me-1"></i>Các tiết của ${avail.requesterName} cần dạy thay (${lessons.length} tiết):
+                        </div>
+                        <div>${badges}</div>
+                    </div>`;
+            }
+
+            function onSubstituteTeacherSelected() {
+                const panel = document.getElementById('substitute-schedule-panel');
+                const selectedId = document.getElementById('leave-substituteTeacherId').value;
+                const startDate = document.getElementById('leave-startDate').value;
+                const endDate = document.getElementById('leave-endDate').value;
+                const hasDateRange = Boolean(startDate && endDate && startDate <= endDate);
+
+                if (!currentSubAvailability || !selectedId) {
+                    panel.innerHTML = '<div class="text-muted small fst-italic">Chọn giáo viên dạy thay để xem chi tiết lịch rảnh các ngày trong tuần từ Thời khóa biểu.</div>';
+                    updateSubmitButtonEligibility();
+                    return;
+                }
+
+                const cand = (currentSubAvailability.candidates || []).find(c => String(c.employeeId) === String(selectedId));
+                if (!cand) {
+                    panel.innerHTML = '';
+                    updateSubmitButtonEligibility();
+                    return;
+                }
+
+                // 1. Dải ngày rảnh hoàn toàn trong tuần
+                const freeDaysHtml = (cand.freeDaysOfWeek && cand.freeDaysOfWeek.length > 0)
+                    ? cand.freeDaysOfWeek.map(d => `<span class="badge bg-success text-white me-1">${DOW_FULL_LABELS[d]}</span>`).join('')
+                    : '<span class="badge bg-secondary">Có tiết giảng dạy từ Thứ 2 đến Thứ 7</span>';
+
+                // 2. Lưới Thời khóa biểu Thứ 2 -> Thứ 7
+                const weeklySchedule = cand.weeklySchedule || {};
+                let weekGridHtml = '<div class="row row-cols-2 row-cols-md-3 g-2 mt-1">';
+                for (let dow = 1; dow <= 6; dow++) {
+                    const dayPeriods = weeklySchedule[dow] || weeklySchedule[String(dow)] || [];
+                    const isFreeDay = dayPeriods.length === 0;
+                    const cardBorder = isFreeDay ? 'border-success-subtle bg-success bg-opacity-10' : 'border-secondary-subtle bg-white';
+                    const dayBadge = isFreeDay
+                        ? '<span class="badge bg-success py-0 px-2" style="font-size:0.68rem;">Rảnh cả ngày</span>'
+                        : `<span class="badge bg-light text-dark border py-0 px-2" style="font-size:0.68rem;">Bận ${dayPeriods.length} tiết</span>`;
+
+                    let bodyText = '<div class="text-success small fw-medium mt-1"><i class="bi bi-check2-circle me-1"></i>Trống toàn bộ các tiết</div>';
+                    if (!isFreeDay) {
+                        const busyChips = dayPeriods.map(p =>
+                            `<span class="badge bg-secondary bg-opacity-10 text-dark border me-1 mb-1" style="font-size:0.7rem;" title="${p.subjectName || ''} (${p.timeSlotRange || ''})">T${p.periodNumber}${p.schoolClassName ? '•' + p.schoolClassName : ''}</span>`
+                        ).join('');
+                        bodyText = `<div class="mt-1">${busyChips}</div><div class="text-muted" style="font-size:0.7rem;">Các tiết khác: Rảnh</div>`;
+                    }
+
+                    weekGridHtml += `
+                        <div class="col">
+                            <div class="p-2 rounded border h-100 ${cardBorder}">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="fw-bold small text-dark">${DOW_FULL_LABELS[dow]}</span>
+                                    ${dayBadge}
+                                </div>
+                                ${bodyText}
+                            </div>
+                        </div>`;
+                }
+                weekGridHtml += '</div>';
+
+                // 3. Khung kết luận kiểm tra xung đột theo ngày xin nghỉ
+                let compatibilityHtml = '';
+                if (!hasDateRange) {
+                    compatibilityHtml = `
+                        <div class="alert alert-secondary py-2 px-3 small mt-2 mb-0">
+                            <i class="bi bi-calendar-event me-1"></i>Chọn <strong>Từ ngày</strong> và <strong>Đến ngày</strong> ở trên để hệ thống tự động kiểm tra trùng tiết dạy.
+                        </div>`;
+                } else if (cand.eligible) {
+                    const dayBadges = (cand.dateStatuses || []).map(ds => {
+                        const label = `${DOW_SHORT_LABELS[ds.dayOfWeek]} (${formatDate(ds.date)})`;
+                        if (ds.status === 'FREE_ALL_DAY') {
+                            return `<span class="badge bg-success me-1 mb-1"><i class="bi bi-check-lg me-1"></i>${label}: Rảnh cả ngày</span>`;
+                        }
+                        if (ds.status === 'FREE_NEEDED_PERIODS') {
+                            return `<span class="badge bg-teal bg-success bg-opacity-75 text-white me-1 mb-1"><i class="bi bi-check2 me-1"></i>${label}: Trống tiết ${ds.neededPeriods.join(', ')}</span>`;
+                        }
+                        return `<span class="badge bg-light text-secondary border me-1 mb-1">${label}: Không có tiết cần thay</span>`;
+                    }).join('');
+
+                    compatibilityHtml = `
+                        <div class="alert alert-success py-2 px-3 small mt-2 mb-0">
+                            <div class="fw-bold mb-1"><i class="bi bi-check-circle-fill me-1"></i>Hợp lệ: ${cand.fullName} hoàn toàn trống lịch vào các tiết cần dạy thay!</div>
+                            <div>${dayBadges}</div>
+                        </div>`;
+                } else {
+                    const conflictItems = (cand.conflicts || []).map(c => `<li>${c}</li>`).join('');
+                    compatibilityHtml = `
+                        <div class="alert alert-danger py-2 px-3 small mt-2 mb-0">
+                            <div class="fw-bold mb-1"><i class="bi bi-x-octagon-fill me-1"></i>Không thể chọn ${cand.fullName} do trùng lịch Thời khóa biểu / Nghỉ phép:</div>
+                            <ul class="mb-0 ps-3">${conflictItems}</ul>
+                        </div>`;
+                }
+
+                const semInfo = currentSubAvailability.semesterName
+                    ? `<span class="text-muted small">(${currentSubAvailability.semesterName})</span>`
+                    : '';
+
+                panel.innerHTML = `
+                    <div class="p-3 rounded-3 bg-white border shadow-sm">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2 border-bottom">
+                            <div>
+                                <span class="fw-bold text-dark"><i class="bi bi-calendar3 text-primary me-1"></i>Lịch TKB của ${cand.fullName}</span>
+                                ${semInfo}
+                            </div>
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">
+                                Tổng lịch dạy: ${cand.totalWeeklyPeriods} tiết/tuần
+                            </span>
+                        </div>
+                        <div class="mt-2 small">
+                            <span class="text-muted fw-semibold me-1">Ngày rảnh nguyên ngày trong tuần:</span>
+                            ${freeDaysHtml}
+                        </div>
+                        ${weekGridHtml}
+                        ${compatibilityHtml}
+                    </div>`;
+
+                updateSubmitButtonEligibility();
+            }
+
+            function updateSubmitButtonEligibility() {
+                const submitBtn = document.getElementById('btn-submit-leave');
+                if (!submitBtn) return;
+
+                const compType = document.getElementById('leave-compensationType').value;
+                if (compType !== 'SUBSTITUTE') {
+                    submitBtn.disabled = false;
+                    return;
+                }
+
+                const selectedId = document.getElementById('leave-substituteTeacherId').value;
+                const startDate = document.getElementById('leave-startDate').value;
+                const endDate = document.getElementById('leave-endDate').value;
+                const hasDateRange = Boolean(startDate && endDate && startDate <= endDate);
+
+                if (hasDateRange && currentSubAvailability && selectedId) {
+                    const cand = (currentSubAvailability.candidates || []).find(c => String(c.employeeId) === String(selectedId));
+                    if (cand && !cand.eligible) {
+                        submitBtn.disabled = true;
+                        return;
+                    }
+                }
+                submitBtn.disabled = false;
             }
 
             async function loadLeaveRequests() {
@@ -383,7 +711,7 @@
                 }).join('');
             }
 
-            function openCreateLeaveModal() {
+            async function openCreateLeaveModal() {
                 document.getElementById('leaveForm').reset();
                 document.getElementById('leave-compensationType').value = 'SUBSTITUTE';
                 onCompensationTypeChanged();
@@ -400,6 +728,7 @@
                     selEmp.removeAttribute('disabled');
                 }
                 openModal('leaveModal');
+                await loadSubstituteAvailability(false);
             }
 
             async function submitLeaveRequest() {
@@ -424,9 +753,18 @@
                     showAlert('Vui lòng điền đủ các trường bắt buộc (*)', 'warning');
                     return;
                 }
-                if (compType === 'SUBSTITUTE' && !payload.substituteTeacherId) {
-                    showAlert('Bắt buộc phải chọn Giáo viên dạy thay!', 'warning');
-                    return;
+                if (compType === 'SUBSTITUTE') {
+                    if (!payload.substituteTeacherId) {
+                        showAlert('Bắt buộc phải chọn Giáo viên dạy thay trong cùng Khoa / Bộ môn!', 'warning');
+                        return;
+                    }
+                    if (currentSubAvailability) {
+                        const cand = (currentSubAvailability.candidates || []).find(c => c.employeeId === payload.substituteTeacherId);
+                        if (cand && !cand.eligible) {
+                            showAlert(`Giáo viên ${cand.fullName} đang bị trùng lịch dạy hoặc nghỉ phép, vui lòng chọn giáo viên khác!`, 'danger');
+                            return;
+                        }
+                    }
                 }
                 if (compType === 'MAKEUP_OTHER_DAY' && !payload.makeupDate) {
                     showAlert('Bắt buộc phải chọn Ngày dạy bù!', 'warning');

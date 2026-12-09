@@ -26,5 +26,11 @@ public class TeacherTimetableResponse {
     private String departmentName;
     private Long currentEmployeeId;
     private String currentEmployeeName;
+    private String displayStatus; // "PUBLISHED" (TKB hiện tại), "DRAFT" (TKB dự kiến), "ARCHIVED" (TKB cũ)
+    private boolean hasPublished;
+    private boolean hasDraft;
+    private boolean hasArchived;
+    private int draftCount;
+    private int archivedCount;
     private List<TeacherScheduleRow> rows;
 }

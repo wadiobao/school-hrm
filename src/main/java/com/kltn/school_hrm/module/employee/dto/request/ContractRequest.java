@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import com.kltn.school_hrm.shared.enums.Enums.ContractStatus;
 import com.kltn.school_hrm.shared.enums.Enums.ContractType;
 import com.kltn.school_hrm.shared.enums.Enums.Currency;
+import com.kltn.school_hrm.shared.enums.Enums.LatePenaltyType;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -58,4 +59,15 @@ public class ContractRequest {
 
     @DecimalMin(value = "0.0", message = "Phụ cấp di dời phải lớn hơn hoặc bằng 0")
     private BigDecimal relocationAllowance;
+
+    @DecimalMin(value = "0.0", message = "Mức thưởng hợp đồng phải lớn hơn hoặc bằng 0")
+    private BigDecimal bonusAmount;
+
+    @Size(max = 200, message = "Mô tả thưởng không vượt quá 200 ký tự")
+    private String bonusDescription;
+
+    private LatePenaltyType latePenaltyType;
+
+    @DecimalMin(value = "0.0", message = "Mức phạt đi muộn phải lớn hơn hoặc bằng 0")
+    private BigDecimal latePenaltyAmount;
 }

@@ -8,6 +8,7 @@ import com.kltn.school_hrm.module.core.entity.Position;
 import com.kltn.school_hrm.shared.enums.Enums.ContractStatus;
 import com.kltn.school_hrm.shared.enums.Enums.ContractType;
 import com.kltn.school_hrm.shared.enums.Enums.Currency;
+import com.kltn.school_hrm.shared.enums.Enums.LatePenaltyType;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 
 import jakarta.persistence.Column;
@@ -65,6 +66,19 @@ public class Contract extends BaseEntity {
 	@Column(name = "relocation_allowance", precision = 15, scale = 2)
 	private BigDecimal relocationAllowance;
 
+	@Column(name = "bonus_amount", precision = 15, scale = 2)
+	private BigDecimal bonusAmount;
+
+	@Column(name = "bonus_description", length = 200)
+	private String bonusDescription;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "late_penalty_type", length = 30)
+	private LatePenaltyType latePenaltyType;
+
+	@Column(name = "late_penalty_amount", precision = 15, scale = 2)
+	private BigDecimal latePenaltyAmount;
+
 	@Enumerated(EnumType.STRING)
 	@Column(length = 20)
 	private ContractStatus status;
@@ -111,6 +125,12 @@ public class Contract extends BaseEntity {
 		}
 		if (relocationAllowance != null && relocationAllowance.compareTo(BigDecimal.ZERO) < 0) {
 			throw new BusinessException("Relocation allowance cannot be negative");
+		}
+		if (bonusAmount != null && bonusAmount.compareTo(BigDecimal.ZERO) < 0) {
+			throw new BusinessException("Bonus amount cannot be negative");
+		}
+		if (latePenaltyAmount != null && latePenaltyAmount.compareTo(BigDecimal.ZERO) < 0) {
+			throw new BusinessException("Late penalty amount cannot be negative");
 		}
 	}
 

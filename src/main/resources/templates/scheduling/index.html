@@ -92,10 +92,11 @@
                     <div class="card-body py-3">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
                             <div>
-                                <div class="d-flex align-items-center gap-2 mb-1">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                     <h5 class="fw-bold m-0" id="tt-title">Thời khóa biểu Lớp</h5>
-                                    <span class="badge" id="tt-status-badge">DRAFT</span>
+                                    <span class="badge" id="tt-status-badge">TKB DỰ KIẾN</span>
                                     <span class="badge bg-light text-dark border" id="tt-version-badge">Phiên bản: v1</span>
+                                    <select id="tt-version-select" class="form-select form-select-sm w-auto ms-1" onchange="onTimetableVersionChanged()" title="Chuyển xem các phiên bản TKB (Hiện tại / Dự kiến / Cũ đã lưu)"></select>
                                 </div>
                                 <div class="text-muted small" id="tt-meta-info">Học kỳ: -- | Năm học: --</div>
                             </div>
@@ -179,17 +180,18 @@
                                     <option value="">-- Chọn học kỳ --</option>
                                 </select>
                             </div>
-                            <div class="col-md-3" id="teacher-sch-dept-wrapper">
-                                <label class="form-label small fw-semibold text-muted mb-1">Bộ môn / Khoa</label>
-                                <select id="teacher-sch-filter-dept" class="form-select form-select-sm" onchange="onTeacherScheduleDeptChanged()">
-                                    <option value="">-- Tất cả bộ môn --</option>
-                                </select>
-                            </div>
                             <div class="col-md-2" id="teacher-sch-teacher-wrapper">
                                 <label class="form-label small fw-semibold text-muted mb-1">Giáo viên</label>
                                 <select id="teacher-sch-filter-teacher" class="form-select form-select-sm" onchange="loadTeacherScheduleData()">
                                     <option value="">-- Tất cả giáo viên --</option>
                                 </select>
+                            </div>
+                            <div class="col-md-3" id="teacher-sch-keyword-wrapper">
+                                <label class="form-label small fw-semibold text-muted mb-1">Tìm theo tên giáo viên</label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" id="teacher-sch-filter-keyword" class="form-control" placeholder="Nhập tên giáo viên..." oninput="filterTeacherScheduleByKeyword()">
+                                </div>
                             </div>
                             <div class="col-md-2 d-flex gap-2">
                                 <button class="btn btn-primary btn-sm flex-grow-1" id="btn-load-teacher-schedule" onclick="loadTeacherScheduleData()">
@@ -208,11 +210,28 @@
 
                 <!-- Bảng thời khóa biểu dạng Giáo viên | Thứ 2 | Thứ 3... -->
                 <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                        <h6 class="m-0 fw-bold text-dark" id="teacher-sch-card-title">
-                            <i class="bi bi-table me-2 text-primary"></i>Lịch giảng dạy theo Giáo viên
-                        </h6>
-                        <div class="d-flex gap-2">
+                    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <h6 class="m-0 fw-bold text-dark" id="teacher-sch-card-title">
+                                <i class="bi bi-table me-2 text-primary"></i>Lịch giảng dạy theo Giáo viên
+                            </h6>
+                            <span id="teacher-sch-active-tag" class="badge bg-success">TKB HIỆN TẠI</span>
+                            <div class="btn-group btn-group-sm ms-2" role="group" aria-label="Chọn phiên bản TKB">
+                                <button type="button" class="btn btn-outline-success active" id="btn-view-tt-published" onclick="switchTeacherScheduleStatus('PUBLISHED')">
+                                    <i class="bi bi-check-circle me-1"></i>TKB hiện tại
+                                </button>
+                                <button type="button" class="btn btn-outline-warning text-dark" id="btn-view-tt-draft" onclick="switchTeacherScheduleStatus('DRAFT')">
+                                    <i class="bi bi-pencil-square me-1"></i>TKB dự kiến <span id="badge-draft-count" class="badge bg-warning text-dark ms-1 d-none">0</span>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary" id="btn-view-tt-archived" onclick="switchTeacherScheduleStatus('ARCHIVED')">
+                                    <i class="bi bi-archive me-1"></i>TKB cũ <span id="badge-archived-count" class="badge bg-secondary ms-1 d-none">0</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="btn btn-warning btn-sm fw-semibold text-dark d-none" id="btn-publish-semester-drafts" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="publishAllSemesterDrafts()">
+                                <i class="bi bi-send-check-fill me-1"></i> Chốt TKB dự kiến → Hiện tại
+                            </button>
                             <button class="btn btn-success btn-sm fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openImportTimetableModal()">
                                 <i class="bi bi-file-earmark-spreadsheet me-1"></i> Import TKB từ Excel / CSV
                             </button>
@@ -585,9 +604,9 @@
                             </div>
                             <div class="col-md-6">
                                 <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" id="import-tt-publish" checked>
+                                    <input class="form-check-input" type="checkbox" id="import-tt-publish">
                                     <label class="form-check-label small fw-semibold" for="import-tt-publish">
-                                        Tự động Công bố (PUBLISHED) sau khi import
+                                        Chốt & Công bố ngay (TKB hiện tại) — bỏ chọn để lưu thành TKB dự kiến
                                     </label>
                                 </div>
                             </div>
@@ -812,7 +831,9 @@
             // =================================================================
             // 2. TẢI & HIỂN THỊ THỜI KHÓA BIỂU THEO LỚP (MATRIX GRID)
             // =================================================================
-            async function loadTimetableForSelectedClass() {
+            let cachedClassTimetables = [];
+
+            async function loadTimetableForSelectedClass(preferredTimetableId) {
                 const classId = document.getElementById('filter-class').value;
                 const semesterId = document.getElementById('filter-semester').value;
 
@@ -824,6 +845,7 @@
                 try {
                     const resTTList = await fetchApi(`/api/v1/timetables?schoolClassId=${classId}&semesterId=${semesterId}`);
                     const timetables = resTTList.data || [];
+                    cachedClassTimetables = timetables;
 
                     if (timetables.length === 0) {
                         currentTimetable = null;
@@ -833,9 +855,14 @@
                         return;
                     }
 
-                    let targetTT = timetables.find(t => t.status === 'PUBLISHED');
+                    let targetTT = preferredTimetableId
+                        ? timetables.find(t => String(t.id) === String(preferredTimetableId))
+                        : null;
                     if (!targetTT) {
-                        targetTT = timetables[timetables.length - 1];
+                        targetTT = timetables.find(t => t.status === 'PUBLISHED');
+                    }
+                    if (!targetTT) {
+                        targetTT = timetables[0];
                     }
                     currentTimetable = targetTT;
 
@@ -853,26 +880,51 @@
                 }
             }
 
+            async function onTimetableVersionChanged() {
+                const verSel = document.getElementById('tt-version-select');
+                if (!verSel || !verSel.value) return;
+                await loadTimetableForSelectedClass(verSel.value);
+            }
+
+            function getTimetableStatusLabel(status) {
+                if (status === 'PUBLISHED') return 'TKB HIỆN TẠI';
+                if (status === 'DRAFT') return 'TKB DỰ KIẾN';
+                if (status === 'ARCHIVED') return 'TKB CŨ (ĐÃ LƯU)';
+                if (status === 'REVIEW' || status === 'VALIDATING') return 'CHỜ DUYỆT';
+                return status || '';
+            }
+
             function renderTimetableHeader() {
                 const headerCard = document.getElementById('timetable-header-card');
                 headerCard.style.display = 'block';
 
                 document.getElementById('tt-title').textContent = `Thời khóa biểu: ${currentMatrixData.schoolClassName}`;
                 document.getElementById('tt-version-badge').textContent = `Phiên bản: v${currentMatrixData.version}`;
-                document.getElementById('tt-meta-info').textContent = `Học kỳ: ${currentMatrixData.semesterName} | Trạng thái: ${currentMatrixData.status}`;
+                document.getElementById('tt-meta-info').textContent = `Học kỳ: ${currentMatrixData.semesterName} | Trạng thái: ${getTimetableStatusLabel(currentMatrixData.status)}`;
+
+                const verSel = document.getElementById('tt-version-select');
+                if (verSel && cachedClassTimetables.length > 0) {
+                    verSel.innerHTML = cachedClassTimetables.map(t => {
+                        const tag = getTimetableStatusLabel(t.status);
+                        return `<option value="${t.id}" ${t.id === currentTimetable.id ? 'selected' : ''}>v${t.version} — ${tag}</option>`;
+                    }).join('');
+                }
 
                 const badge = document.getElementById('tt-status-badge');
                 badge.className = 'badge';
                 const status = currentMatrixData.status;
                 if (status === 'DRAFT') {
-                    badge.classList.add('bg-secondary');
-                    badge.textContent = 'BẢN NHÁP (DRAFT)';
-                } else if (status === 'VALIDATING' || status === 'REVIEW') {
                     badge.classList.add('bg-warning', 'text-dark');
+                    badge.textContent = 'TKB DỰ KIẾN (DRAFT)';
+                } else if (status === 'VALIDATING' || status === 'REVIEW') {
+                    badge.classList.add('bg-info', 'text-dark');
                     badge.textContent = 'CHỜ DUYỆT (REVIEW)';
                 } else if (status === 'PUBLISHED') {
                     badge.classList.add('bg-success');
-                    badge.textContent = 'ĐANG ÁP DỤNG (PUBLISHED)';
+                    badge.textContent = 'TKB HIỆN TẠI';
+                } else if (status === 'ARCHIVED') {
+                    badge.classList.add('bg-secondary');
+                    badge.textContent = 'TKB CŨ (ĐÃ LƯU)';
                 } else {
                     badge.classList.add('bg-dark');
                     badge.textContent = status;
@@ -1238,7 +1290,7 @@
             }
 
             function onTeacherScheduleDeptChanged() {
-                const deptId = document.getElementById('teacher-sch-filter-dept').value;
+                const deptId = document.getElementById('teacher-sch-filter-dept')?.value || '';
 
                 if (!deptId) {
                     populateSelect('teacher-sch-filter-teacher', cachedTeachers, 'id', (t) => `${t.fullName} (${t.employeeCode})`);
@@ -1247,6 +1299,37 @@
                     populateSelect('teacher-sch-filter-teacher', filtered, 'id', (t) => `${t.fullName} (${t.employeeCode})`);
                 }
                 loadTeacherScheduleData();
+            }
+
+            let selectedTeacherScheduleStatus = '';
+
+            function switchTeacherScheduleStatus(status) {
+                selectedTeacherScheduleStatus = status || '';
+                loadTeacherScheduleData();
+            }
+
+            async function publishAllSemesterDrafts() {
+                const semSelect = document.getElementById('teacher-sch-filter-semester');
+                if (!semSelect || !semSelect.value) {
+                    showAlert('Vui lòng chọn học kỳ!', 'warning');
+                    return;
+                }
+                if (!confirm('Xác nhận chốt và áp dụng toàn bộ Thời khóa biểu dự kiến (DRAFT) thành TKB HIỆN TẠI? Các bản TKB hiện tại trước đó sẽ được tự động lưu vào lịch sử TKB cũ.')) {
+                    return;
+                }
+                try {
+                    const res = await fetchApi(`/api/v1/timetables/publish-semester-drafts?semesterId=${semSelect.value}`, {
+                        method: 'POST'
+                    });
+                    showAlert(res.message || 'Đã chốt TKB dự kiến thành TKB hiện tại!', 'success');
+                    selectedTeacherScheduleStatus = 'PUBLISHED';
+                    await loadTeacherScheduleData();
+                    if (typeof loadTimetableForSelectedClass === 'function' && document.getElementById('filter-class')?.value) {
+                        loadTimetableForSelectedClass();
+                    }
+                } catch (e) {
+                    showAlert('Lỗi chốt TKB: ' + (e.message || 'Không thể công bố'), 'danger');
+                }
             }
 
             async function loadTeacherScheduleData() {
@@ -1270,12 +1353,25 @@
                     if (deptSelect && deptSelect.value) {
                         url += `&departmentId=${deptSelect.value}`;
                     }
+                    if (selectedTeacherScheduleStatus) {
+                        url += `&status=${selectedTeacherScheduleStatus}`;
+                    }
 
                     const res = await fetchApi(url);
                     cachedTeacherScheduleData = res.data;
                     renderTeacherScheduleMatrix(res.data);
                 } catch (e) {
                     tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Lỗi tải dữ liệu: ${e.message || 'Không thể lấy thời khóa biểu'}</td></tr>`;
+                }
+            }
+
+            function normalizeKeywordText(str) {
+                return (str || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+            }
+
+            function filterTeacherScheduleByKeyword() {
+                if (cachedTeacherScheduleData) {
+                    renderTeacherScheduleMatrix(cachedTeacherScheduleData);
                 }
             }
 
@@ -1286,8 +1382,47 @@
                 const text = document.getElementById('teacher-sch-scope-text');
                 const deptWrapper = document.getElementById('teacher-sch-dept-wrapper');
                 const teacherWrapper = document.getElementById('teacher-sch-teacher-wrapper');
+                const keywordWrapper = document.getElementById('teacher-sch-keyword-wrapper');
 
                 if (!data) return;
+
+                // Cập nhật tag phiên bản TKB (TKB HIỆN TẠI / TKB DỰ KIẾN / TKB CŨ) & nút chuyển đổi
+                const displayStatus = data.displayStatus || 'PUBLISHED';
+                const activeTag = document.getElementById('teacher-sch-active-tag');
+                const btnPub = document.getElementById('btn-view-tt-published');
+                const btnDraft = document.getElementById('btn-view-tt-draft');
+                const btnArch = document.getElementById('btn-view-tt-archived');
+                const badgeDraftCount = document.getElementById('badge-draft-count');
+                const badgeArchCount = document.getElementById('badge-archived-count');
+                const btnPublishDrafts = document.getElementById('btn-publish-semester-drafts');
+
+                if (activeTag) {
+                    if (displayStatus === 'PUBLISHED') {
+                        activeTag.className = 'badge bg-success';
+                        activeTag.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>TKB HIỆN TẠI';
+                    } else if (displayStatus === 'DRAFT') {
+                        activeTag.className = 'badge bg-warning text-dark';
+                        activeTag.innerHTML = '<i class="bi bi-pencil-square me-1"></i>TKB DỰ KIẾN (CHƯA CHỐT)';
+                    } else {
+                        activeTag.className = 'badge bg-secondary';
+                        activeTag.innerHTML = '<i class="bi bi-archive-fill me-1"></i>TKB CŨ (ĐÃ LƯU)';
+                    }
+                }
+                if (btnPub) btnPub.classList.toggle('active', displayStatus === 'PUBLISHED');
+                if (btnDraft) btnDraft.classList.toggle('active', displayStatus === 'DRAFT');
+                if (btnArch) btnArch.classList.toggle('active', displayStatus === 'ARCHIVED');
+
+                if (badgeDraftCount) {
+                    badgeDraftCount.textContent = data.draftCount || 0;
+                    badgeDraftCount.classList.toggle('d-none', !(data.draftCount > 0));
+                }
+                if (badgeArchCount) {
+                    badgeArchCount.textContent = data.archivedCount || 0;
+                    badgeArchCount.classList.toggle('d-none', !(data.archivedCount > 0));
+                }
+                if (btnPublishDrafts) {
+                    btnPublishDrafts.classList.toggle('d-none', !data.hasDraft);
+                }
 
                 // Xử lý hiển thị Banner & Phân quyền (ALL / DEPARTMENT / INDIVIDUAL)
                 const deptSelect = document.getElementById('teacher-sch-filter-dept');
@@ -1301,6 +1436,7 @@
                     if (deptWrapper) deptWrapper.classList.remove('d-none');
                     if (deptSelect) deptSelect.disabled = false;
                     if (teacherWrapper) teacherWrapper.classList.remove('d-none');
+                    if (keywordWrapper) keywordWrapper.classList.remove('d-none');
                 } else if (data.viewScope === 'DEPARTMENT') {
                     banner.className = 'alert alert-warning d-flex align-items-center mb-3 py-2 px-3 shadow-sm border-0 bg-warning bg-opacity-10 text-dark';
                     icon.className = 'bi bi-diagram-3-fill fs-5 me-2 text-warning';
@@ -1323,6 +1459,7 @@
                             if (currentVal && teacherSelect) teacherSelect.value = currentVal;
                         }
                     }
+                    if (keywordWrapper) keywordWrapper.classList.remove('d-none');
                 } else {
                     banner.className = 'alert alert-info d-flex align-items-center mb-3 py-2 px-3 shadow-sm border-0 bg-primary bg-opacity-10 text-primary';
                     icon.className = 'bi bi-person-check-fill fs-5 me-2';
@@ -1330,17 +1467,29 @@
                     banner.classList.remove('d-none');
                     if (deptWrapper) deptWrapper.classList.add('d-none');
                     if (teacherWrapper) teacherWrapper.classList.add('d-none');
+                    if (keywordWrapper) keywordWrapper.classList.add('d-none');
                     const tabTitleEl = document.getElementById('teacher-sch-card-title');
                     if (tabTitleEl) tabTitleEl.innerHTML = `<i class="bi bi-person-workspace me-2 text-primary"></i>Thời khóa biểu cá nhân: ${data.currentEmployeeName || ''}`;
                 }
 
-                if (!data.rows || data.rows.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-muted"><i class="bi bi-calendar-x fs-3 d-block mb-2 text-secondary opacity-50"></i>Không có dữ liệu thời khóa biểu cho giáo viên được chọn trong học kỳ này.</td></tr>`;
+                const keywordRaw = (document.getElementById('teacher-sch-filter-keyword')?.value || '').trim();
+                const keywordNorm = normalizeKeywordText(keywordRaw);
+                const rowsToRender = (data.rows || []).filter(row => {
+                    if (!keywordNorm) return true;
+                    const nameNorm = normalizeKeywordText(row.teacherName);
+                    return nameNorm.includes(keywordNorm);
+                });
+
+                if (rowsToRender.length === 0) {
+                    const emptyMsg = keywordNorm
+                        ? `Không tìm thấy giáo viên nào khớp với từ khóa "${keywordRaw}".`
+                        : 'Không có dữ liệu thời khóa biểu cho giáo viên được chọn trong học kỳ này.';
+                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-muted"><i class="bi bi-calendar-x fs-3 d-block mb-2 text-secondary opacity-50"></i>${emptyMsg}</td></tr>`;
                     return;
                 }
 
                 let html = '';
-                data.rows.forEach(row => {
+                rowsToRender.forEach(row => {
                     html += `<tr>`;
                     
                     // Cột 1: Thông tin giáo viên
@@ -1600,7 +1749,10 @@
                     if (response.ok && data && data.success) {
                         let warningsHtml = '';
                         if (data.warnings && data.warnings.length > 0) {
-                            warningsHtml = `<div class="mt-2 small text-warning-emphasis"><strong>Cảnh báo (${data.warnings.length}):</strong><ul class="mb-0 ps-3">${data.warnings.slice(0, 10).map(w => `<li>${w}</li>`).join('')}</ul></div>`;
+                            warningsHtml += `<div class="mt-2 small text-warning-emphasis"><strong>Cảnh báo (${data.warnings.length}):</strong><ul class="mb-0 ps-3">${data.warnings.slice(0, 10).map(w => `<li>${w}</li>`).join('')}</ul></div>`;
+                        }
+                        if (data.conflictingLeaveWarnings && data.conflictingLeaveWarnings.length > 0) {
+                            warningsHtml += `<div class="mt-2 small text-danger-emphasis"><strong>Xung đột đơn nghỉ phép & dạy thay (${data.conflictingLeaveWarnings.length}):</strong><ul class="mb-0 ps-3">${data.conflictingLeaveWarnings.slice(0, 10).map(w => `<li>${w}</li>`).join('')}</ul></div>`;
                         }
                         resultBox.innerHTML = `
                             <div class="alert alert-success border-0 shadow-sm mb-0">
@@ -1610,13 +1762,20 @@
                                     Số lớp: <strong>${data.totalClassesImported}</strong> |
                                     Số tiết đã lưu: <strong>${data.totalPeriodsImported}</strong> |
                                     Phân công GV đồng bộ: <strong>${data.totalAssignmentsSynced}</strong>
+                                    ${data.totalAssignmentsTerminated ? `| Thu hồi phân công cũ: <strong>${data.totalAssignmentsTerminated}</strong>` : ''}
+                                </div>
+                                <div class="small text-muted mt-1">
+                                    <i class="bi bi-diagram-3 me-1"></i>Tác động hệ thống:
+                                    Chấm công tính lại: <strong>${data.recalculatedAttendanceCount || 0}</strong> |
+                                    Bảng lương DRAFT đồng bộ: <strong>${data.flaggedPayrollCount || 0}</strong>
                                 </div>
                                 ${warningsHtml}
                             </div>
                         `;
                         showAlert(payload.message || 'Import Thời khóa biểu thành công!', 'success');
+                        selectedTeacherScheduleStatus = autoPublish ? 'PUBLISHED' : 'DRAFT';
                         loadTeacherScheduleData();
-                        if (typeof loadTimetableForSelectedClass === 'function') {
+                        if (typeof loadTimetableForSelectedClass === 'function' && document.getElementById('filter-class')?.value) {
                             loadTimetableForSelectedClass();
                         }
                     } else {

@@ -14,8 +14,11 @@ public class EmployeeAccess {
 
 	private final EmployeeRepository employeeRepository;
 
-	public boolean isEmployee(Long employeeId) {
-		log.info("Check id người dùng");
-		return employeeRepository.existsById(employeeId);
+	public boolean isEmployee(Long userId) {
+		if (userId == null) {
+			return false;
+		}
+		log.info("Check id người dùng: {}", userId);
+		return employeeRepository.existsByUserId(userId) || employeeRepository.existsById(userId);
 	}
 }

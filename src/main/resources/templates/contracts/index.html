@@ -9,14 +9,31 @@
         <!-- TOOLBAR: CHỌN NHÂN VIÊN (CHỈ HIỂN THỊ VỚI QUẢN TRỊ / HR / BGH) -->
         <div class="card mb-4 border-0 shadow-sm" id="admin-contract-toolbar" style="display: none;">
             <div class="card-body">
-                <div class="row g-3 align-items-center">
-                    <div class="col-md-6">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label small text-muted mb-1">Tìm theo tên / mã nhân viên</label>
+                        <div class="position-relative" id="contract-emp-search-wrapper">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                <input type="text" id="contract-emp-search" class="form-control" autocomplete="off"
+                                    placeholder="Nhập tên hoặc mã nhân sự..."
+                                    oninput="filterContractEmployees()"
+                                    onfocus="filterContractEmployees(true)"
+                                    onkeydown="handleContractSearchKeydown(event)">
+                            </div>
+                            <div id="contract-emp-suggestions"
+                                class="list-group position-absolute w-100 shadow-sm mt-1 d-none"
+                                style="z-index: 1050; max-height: 260px; overflow-y: auto;">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
                         <label class="form-label small text-muted mb-1">Chọn nhân viên để xem và quản lý hợp đồng</label>
                         <select id="contract-emp-select" class="form-select form-select-sm" onchange="onEmployeeSelected()">
                             <option value="">-- Chọn nhân sự --</option>
                         </select>
                     </div>
-                    <div class="col-md-6 d-flex align-items-end justify-content-end gap-2">
+                    <div class="col-md-4 d-flex align-items-end justify-content-end gap-2">
                         <button class="btn btn-sm btn-outline-secondary" onclick="reloadCurrentEmployeeContracts()">
                             <i class="bi bi-arrow-clockwise"></i> Tải lại
                         </button>
@@ -83,7 +100,8 @@
                                 <th>Loại hợp đồng</th>
                                 <th>Vị trí / Chức danh</th>
                                 <th>Mức lương Gross</th>
-                                <th>Phụ cấp</th>
+                                <th>Phụ cấp & Thưởng</th>
+                                <th>Phạt đi muộn</th>
                                 <th>Thời hạn hợp đồng</th>
                                 <th>Trạng thái</th>
                                 <th class="text-end pe-4">Thao tác</th>
@@ -91,7 +109,7 @@
                         </thead>
                         <tbody id="contract-history-table-body">
                             <tr>
-                                <td colspan="8" class="text-center py-5 text-muted">Đang tải lịch sử hợp đồng...</td>
+                                <td colspan="9" class="text-center py-5 text-muted">Đang tải lịch sử hợp đồng...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -165,6 +183,39 @@
                                 <div class="col-md-4">
                                     <label class="form-label">Phụ cấp di dời</label>
                                     <input type="number" id="c-form-relocation" class="form-control" min="0" value="0">
+                                </div>
+
+                                <!-- Chế độ Thưởng & Phạt đi muộn tự điền -->
+                                <div class="col-12">
+                                    <div class="p-3 rounded-3 bg-light border">
+                                        <div class="fw-bold text-primary small text-uppercase mb-2">
+                                            <i class="bi bi-stars me-1"></i>Chế độ Thưởng & Phạt đi muộn theo Hợp đồng (Tự điền)
+                                        </div>
+                                        <div class="row g-3">
+                                            <div class="col-md-5">
+                                                <label class="form-label small fw-semibold text-success">Mức thưởng cố định / kỳ lương</label>
+                                                <input type="number" id="c-form-bonus-amount" class="form-control form-control-sm" min="0" step="50000" value="0" placeholder="VD: 1000000">
+                                                <div class="form-text" style="font-size: 0.72rem;">Tự động cộng vào thu nhập mỗi kỳ tính lương.</div>
+                                            </div>
+                                            <div class="col-md-7">
+                                                <label class="form-label small fw-semibold">Tên / Ghi chú khoản thưởng</label>
+                                                <input type="text" id="c-form-bonus-desc" class="form-control form-control-sm" maxlength="200" placeholder="VD: Thưởng chuyên môn / hiệu quả giảng dạy">
+                                            </div>
+
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-semibold text-danger">Hình thức tính phạt đi muộn</label>
+                                                <select id="c-form-penalty-type" class="form-select form-select-sm" onchange="onContractPenaltyTypeChange('c-form')">
+                                                    <option value="PER_OCCURRENCE">Phạt theo mỗi lần (ngày) đi muộn</option>
+                                                    <option value="PER_MINUTE">Phạt theo mỗi phút đi muộn</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label small fw-semibold text-danger" id="c-form-penalty-amount-label">Đơn giá phạt đi muộn (VNĐ / lần)</label>
+                                                <input type="number" id="c-form-penalty-amount" class="form-control form-control-sm" min="0" step="10000" value="0" placeholder="VD: 50000">
+                                                <div class="form-text" style="font-size: 0.72rem;">Đối chiếu tự động từ dữ liệu Điểm danh khi tính lương.</div>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="col-md-6">
@@ -327,6 +378,51 @@
                 </div>
             </div>
         </div>
+        <!-- MODAL 6: CẬP NHẬT CHẾ ĐỘ THƯỞNG & PHẠT CHO HỢP ĐỒNG HIỆN HÀNH -->
+        <div class="modal fade" id="editBonusPenaltyModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold">
+                            <i class="bi bi-sliders text-primary me-2"></i>Cập nhật Thưởng & Phạt: <span id="bp-modal-contract-num" class="text-primary">--</span>
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="bonusPenaltyForm">
+                            <input type="hidden" id="bp-contract-id">
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small text-success">Mức thưởng cố định mỗi kỳ lương</label>
+                                <input type="number" id="bp-bonus-amount" class="form-control" min="0" step="50000" value="0">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small">Tên / Ghi chú khoản thưởng</label>
+                                <input type="text" id="bp-bonus-desc" class="form-control" maxlength="200" placeholder="VD: Thưởng chuyên môn theo hợp đồng">
+                            </div>
+                            <hr>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small text-danger">Hình thức tính phạt đi muộn</label>
+                                <select id="bp-penalty-type" class="form-select" onchange="onContractPenaltyTypeChange('bp')">
+                                    <option value="PER_OCCURRENCE">Phạt theo mỗi lần (ngày) đi muộn</option>
+                                    <option value="PER_MINUTE">Phạt theo mỗi phút đi muộn</option>
+                                </select>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label fw-semibold small text-danger" id="bp-penalty-amount-label">Đơn giá phạt đi muộn (VNĐ / lần)</label>
+                                <input type="number" id="bp-penalty-amount" class="form-control" min="0" step="10000" value="0">
+                                <div class="form-text small">Hệ thống sẽ đối chiếu số lần hoặc số phút đi muộn từ bảng Điểm danh trong kỳ lương để khấu trừ tự động.</div>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+                        <button type="button" class="btn btn-primary fw-semibold" onclick="saveBonusPenaltyUpdate()">
+                            <i class="bi bi-check-lg me-1"></i> Lưu chế độ Thưởng & Phạt
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div th:fragment="scripts">
@@ -375,11 +471,120 @@
                 }
             }
 
+            let cachedContractEmployees = [];
+
+            function normalizeContractSearchText(str) {
+                return (str || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+            }
+
+            function filterContractEmployees(isFocusOnly) {
+                const searchInput = document.getElementById('contract-emp-search');
+                const suggestionsEl = document.getElementById('contract-emp-suggestions');
+                const sel = document.getElementById('contract-emp-select');
+                if (!sel) return;
+
+                const rawKw = (searchInput?.value || '').trim();
+                const kwNorm = normalizeContractSearchText(rawKw);
+
+                const filtered = cachedContractEmployees.filter(emp => {
+                    if (!kwNorm) return true;
+                    const nameNorm = normalizeContractSearchText(emp.fullName);
+                    const codeNorm = normalizeContractSearchText(emp.employeeCode);
+                    return nameNorm.includes(kwNorm) || codeNorm.includes(kwNorm);
+                });
+
+                const prevSelected = sel.value;
+                sel.innerHTML = filtered.length === 0
+                    ? '<option value="">-- Không tìm thấy nhân sự phù hợp --</option>'
+                    : '<option value="">-- Chọn nhân sự --</option>';
+
+                filtered.forEach(emp => {
+                    sel.innerHTML += `<option value="${emp.id}">${emp.fullName} (${emp.employeeCode})</option>`;
+                });
+
+                if (filtered.some(e => String(e.id) === String(prevSelected))) {
+                    sel.value = prevSelected;
+                } else if (!isFocusOnly && filtered.length > 0) {
+                    sel.value = filtered[0].id;
+                    onEmployeeSelected();
+                } else if (filtered.length === 0) {
+                    sel.value = '';
+                }
+
+                if (!suggestionsEl) return;
+                if (!kwNorm) {
+                    suggestionsEl.classList.add('d-none');
+                    suggestionsEl.innerHTML = '';
+                    return;
+                }
+
+                if (filtered.length === 0) {
+                    suggestionsEl.innerHTML = '<div class="list-group-item small text-muted py-2">Không tìm thấy nhân sự phù hợp</div>';
+                    suggestionsEl.classList.remove('d-none');
+                    return;
+                }
+
+                suggestionsEl.innerHTML = filtered.slice(0, 20).map(emp => {
+                    const dept = emp.departmentName || (emp.department && emp.department.name) || '';
+                    const pos = emp.positionName || (emp.position && emp.position.name) || '';
+                    const sub = [emp.employeeCode, dept, pos].filter(Boolean).join(' • ');
+                    const safeName = (emp.fullName || '').replace(/'/g, "\\'");
+                    return `
+                        <button type="button" class="list-group-item list-group-item-action py-2 px-3 text-start"
+                            onclick="selectContractEmployeeFromSuggestion(${emp.id}, '${safeName}')">
+                            <div class="fw-semibold small text-dark">${emp.fullName}</div>
+                            <div class="text-muted" style="font-size: 0.75rem;">${sub}</div>
+                        </button>
+                    `;
+                }).join('');
+                suggestionsEl.classList.remove('d-none');
+            }
+
+            function selectContractEmployeeFromSuggestion(empId, fullName) {
+                const searchInput = document.getElementById('contract-emp-search');
+                const suggestionsEl = document.getElementById('contract-emp-suggestions');
+                const sel = document.getElementById('contract-emp-select');
+                if (searchInput) searchInput.value = fullName || '';
+                if (suggestionsEl) suggestionsEl.classList.add('d-none');
+                if (sel) {
+                    // Đảm bảo dropdown có đủ option nếu vừa gõ lọc
+                    sel.innerHTML = '<option value="">-- Chọn nhân sự --</option>';
+                    cachedContractEmployees.forEach(emp => {
+                        sel.innerHTML += `<option value="${emp.id}">${emp.fullName} (${emp.employeeCode})</option>`;
+                    });
+                    sel.value = String(empId);
+                    onEmployeeSelected();
+                }
+            }
+
+            function handleContractSearchKeydown(e) {
+                const suggestionsEl = document.getElementById('contract-emp-suggestions');
+                if (!suggestionsEl) return;
+                if (e.key === 'Escape') {
+                    suggestionsEl.classList.add('d-none');
+                } else if (e.key === 'Enter') {
+                    const firstBtn = suggestionsEl.querySelector('button.list-group-item-action');
+                    if (firstBtn) {
+                        e.preventDefault();
+                        firstBtn.click();
+                    }
+                }
+            }
+
+            document.addEventListener('click', function (e) {
+                const wrapper = document.getElementById('contract-emp-search-wrapper');
+                const suggestionsEl = document.getElementById('contract-emp-suggestions');
+                if (wrapper && suggestionsEl && !wrapper.contains(e.target)) {
+                    suggestionsEl.classList.add('d-none');
+                }
+            });
+
             async function loadEmployeesDropdown() {
                 try {
                     const res = await fetchApi('/api/v1/employees?size=300');
                     if (res && res.data && res.data.content) {
                         const employees = res.data.content;
+                        cachedContractEmployees = employees;
                         const sel = document.getElementById('contract-emp-select');
                         sel.innerHTML = '<option value="">-- Chọn nhân sự --</option>';
                         employees.forEach(emp => {
@@ -480,6 +685,9 @@
                 // Buttons cho HR/Admin & Nhân viên
                 if (canEdit) {
                     actionsContainer.innerHTML = `
+                        <button class="btn btn-sm btn-outline-success" onclick="openBonusPenaltyModal(${c.id})">
+                            <i class="bi bi-sliders me-1"></i> Thưởng & Phạt
+                        </button>
                         <button class="btn btn-sm btn-outline-warning" onclick="openChangeSalaryModal(${c.id}, ${c.grossSalary}, '${c.contractNumber}')">
                             <i class="bi bi-cash-coin me-1"></i> Điều chỉnh lương
                         </button>
@@ -504,6 +712,13 @@
                 const typeLabel = c.type === 'PROBATION' ? 'Thử việc' :
                                   c.type === 'INDEFINITE_TERM' ? 'Không xác định thời hạn' : 'Xác định thời hạn';
                 const dateText = c.endDate ? `${formatDate(c.startDate)} ➔ ${formatDate(c.endDate)}` : `Từ ${formatDate(c.startDate)} (Vô thời hạn)`;
+                const bonusText = (c.bonusAmount && c.bonusAmount > 0)
+                    ? `<span class="text-success fw-semibold">+${formatVnd(c.bonusAmount)}</span> <span class="text-muted">(${c.bonusDescription || 'Thưởng HĐ'})</span>`
+                    : '<span class="text-muted">0 ₫</span>';
+                const penaltyUnit = c.latePenaltyType === 'PER_MINUTE' ? '/ phút muộn' : '/ lần muộn';
+                const penaltyText = (c.latePenaltyAmount && c.latePenaltyAmount > 0)
+                    ? `<span class="text-danger fw-semibold">-${formatVnd(c.latePenaltyAmount)} ${penaltyUnit}</span>`
+                    : '<span class="text-muted">Không phạt (0 ₫)</span>';
 
                 container.innerHTML = `
                     <div class="p-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25">
@@ -521,12 +736,13 @@
                             <div class="col-md-3 border-end">
                                 <div class="text-muted small">Mức lương Gross & Phụ cấp:</div>
                                 <h5 class="fw-bold text-success mt-1 mb-0">${formatVnd(c.grossSalary)}</h5>
-                                <small class="text-muted">Nhà ở: ${formatVnd(c.housingAllowance)} | Vé MB: ${formatVnd(c.flightAllowance)}</small>
+                                <small class="text-muted d-block">Nhà ở: ${formatVnd(c.housingAllowance)} | Vé MB: ${formatVnd(c.flightAllowance)}</small>
+                                <small class="d-block mt-1">Thưởng: ${bonusText}</small>
                             </div>
                             <div class="col-md-3">
-                                <div class="text-muted small">Thời hạn hợp đồng:</div>
+                                <div class="text-muted small">Thời hạn & Nội quy đi muộn:</div>
                                 <div class="fw-semibold text-dark mt-1">${dateText}</div>
-                                <small class="text-muted">Ngày ký: ${formatDate(c.createdAt)}</small>
+                                <small class="d-block mt-1">Phạt trễ: ${penaltyText}</small>
                             </div>
                         </div>
                     </div>
@@ -538,7 +754,7 @@
                 document.getElementById('stat-total-contracts').textContent = `${contracts.length} hợp đồng`;
 
                 if (contracts.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">Chưa có bản ghi hợp đồng nào trong lịch sử</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Chưa có bản ghi hợp đồng nào trong lịch sử</td></tr>';
                     return;
                 }
 
@@ -558,6 +774,20 @@
 
                     const dateText = c.endDate ? `${formatDate(c.startDate)} ➔ ${formatDate(c.endDate)}` : `Từ ${formatDate(c.startDate)} (Vô thời hạn)`;
                     const totalAllowances = (c.housingAllowance || 0) + (c.flightAllowance || 0) + (c.relocationAllowance || 0);
+                    const bonusVal = c.bonusAmount || 0;
+                    let allowBonusHtml = '--';
+                    if (totalAllowances > 0 || bonusVal > 0) {
+                        const parts = [];
+                        if (totalAllowances > 0) parts.push(`<div>PC: +${formatVnd(totalAllowances)}</div>`);
+                        if (bonusVal > 0) parts.push(`<div class="text-success fw-semibold">Thưởng: +${formatVnd(bonusVal)}</div>`);
+                        allowBonusHtml = `<div class="small">${parts.join('')}</div>`;
+                    }
+
+                    const penaltyVal = c.latePenaltyAmount || 0;
+                    const penaltyUnitShort = c.latePenaltyType === 'PER_MINUTE' ? '/phút' : '/lần';
+                    const penaltyHtml = penaltyVal > 0
+                        ? `<span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle">-${formatVnd(penaltyVal)}${penaltyUnitShort}</span>`
+                        : '<span class="text-muted small">0 ₫</span>';
 
                     return `
                         <tr class="${isCurr ? 'table-success bg-opacity-25' : ''}">
@@ -565,7 +795,8 @@
                             <td>${typeLabel}</td>
                             <td>${c.positionName || 'N/A'}</td>
                             <td class="fw-semibold text-success">${formatVnd(c.grossSalary)}</td>
-                            <td>${totalAllowances > 0 ? '+' + formatVnd(totalAllowances) : '--'}</td>
+                            <td>${allowBonusHtml}</td>
+                            <td>${penaltyHtml}</td>
                             <td class="small">${dateText}</td>
                             <td>${statusBadge}</td>
                             <td class="text-end pe-4">
@@ -601,6 +832,20 @@
                 }
             }
 
+            function onContractPenaltyTypeChange(prefix = 'c-form') {
+                const sel = document.getElementById(`${prefix}-penalty-type`);
+                const label = document.getElementById(`${prefix}-penalty-amount-label`);
+                const input = document.getElementById(`${prefix}-penalty-amount`);
+                if (!sel || !label) return;
+                if (sel.value === 'PER_MINUTE') {
+                    label.textContent = 'Đơn giá phạt đi muộn (VNĐ / phút)';
+                    if (input) input.step = '1000';
+                } else {
+                    label.textContent = 'Đơn giá phạt đi muộn (VNĐ / lần)';
+                    if (input) input.step = '10000';
+                }
+            }
+
             function openCreateContractModal(isRenew = false) {
                 const targetEmpId = currentEmployeeId;
                 if (!targetEmpId) {
@@ -611,18 +856,26 @@
                 document.getElementById('contractForm').reset();
                 document.getElementById('c-form-employee-id').value = targetEmpId;
                 document.getElementById('c-form-is-renew').value = isRenew ? 'true' : 'false';
+                document.getElementById('c-form-bonus-amount').value = 0;
+                document.getElementById('c-form-bonus-desc').value = '';
+                document.getElementById('c-form-penalty-type').value = 'PER_OCCURRENCE';
+                document.getElementById('c-form-penalty-amount').value = 0;
 
                 if (isRenew && activeContractObj) {
                     document.getElementById('contractModalTitle').innerHTML = 
                         '<i class="bi bi-arrow-repeat text-primary me-2"></i>Gia hạn / Ký mới Hợp đồng (Từ HĐ ' + activeContractObj.contractNumber + ')';
                     document.getElementById('c-form-renew-from-id').value = activeContractObj.id;
 
-                    // Kế thừa chức vụ & mức lương cũ làm gợi ý
+                    // Kế thừa chức vụ, mức lương, phụ cấp & chế độ thưởng/phạt cũ làm gợi ý
                     if (activeContractObj.positionId) document.getElementById('c-form-position').value = activeContractObj.positionId;
                     if (activeContractObj.grossSalary) document.getElementById('c-form-gross').value = activeContractObj.grossSalary;
                     if (activeContractObj.housingAllowance) document.getElementById('c-form-housing').value = activeContractObj.housingAllowance;
                     if (activeContractObj.flightAllowance) document.getElementById('c-form-flight').value = activeContractObj.flightAllowance;
                     if (activeContractObj.relocationAllowance) document.getElementById('c-form-relocation').value = activeContractObj.relocationAllowance;
+                    if (activeContractObj.bonusAmount != null) document.getElementById('c-form-bonus-amount').value = activeContractObj.bonusAmount;
+                    if (activeContractObj.bonusDescription) document.getElementById('c-form-bonus-desc').value = activeContractObj.bonusDescription;
+                    if (activeContractObj.latePenaltyType) document.getElementById('c-form-penalty-type').value = activeContractObj.latePenaltyType;
+                    if (activeContractObj.latePenaltyAmount != null) document.getElementById('c-form-penalty-amount').value = activeContractObj.latePenaltyAmount;
                     document.getElementById('c-form-type').value = 'FIXED_TERM';
 
                     // Gợi ý ngày bắt đầu = ngày kết thúc hợp đồng cũ + 1 ngày
@@ -645,6 +898,7 @@
                 }
 
                 onContractTypeChange();
+                onContractPenaltyTypeChange('c-form');
                 openModal('contractModal');
             }
 
@@ -661,6 +915,10 @@
                 const housingAllowance = parseFloat(document.getElementById('c-form-housing').value) || 0;
                 const flightAllowance = parseFloat(document.getElementById('c-form-flight').value) || 0;
                 const relocationAllowance = parseFloat(document.getElementById('c-form-relocation').value) || 0;
+                const bonusAmount = parseFloat(document.getElementById('c-form-bonus-amount').value) || 0;
+                const bonusDescription = document.getElementById('c-form-bonus-desc').value.trim();
+                const latePenaltyType = document.getElementById('c-form-penalty-type').value;
+                const latePenaltyAmount = parseFloat(document.getElementById('c-form-penalty-amount').value) || 0;
                 const startDate = document.getElementById('c-form-start-date').value;
                 const endDate = type === 'INDEFINITE_TERM' ? null : document.getElementById('c-form-end-date').value;
 
@@ -684,6 +942,10 @@
                     housingAllowance: housingAllowance,
                     flightAllowance: flightAllowance,
                     relocationAllowance: relocationAllowance,
+                    bonusAmount: bonusAmount,
+                    bonusDescription: bonusDescription || null,
+                    latePenaltyType: latePenaltyType,
+                    latePenaltyAmount: latePenaltyAmount,
                     startDate: startDate,
                     endDate: endDate
                 };
@@ -775,6 +1037,18 @@
                             <span class="fw-semibold">${formatVnd(c.relocationAllowance)}</span>
                         </li>
                         <li class="list-group-item d-flex justify-content-between">
+                            <span class="text-muted">Thưởng hợp đồng / kỳ:</span>
+                            <span class="fw-bold text-success">+${formatVnd(c.bonusAmount || 0)}${c.bonusDescription ? ' (' + c.bonusDescription + ')' : ''}</span>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between">
+                            <span class="text-muted">Quy định phạt đi muộn:</span>
+                            <span class="fw-bold text-danger">
+                                ${(c.latePenaltyAmount && c.latePenaltyAmount > 0)
+                                    ? `-${formatVnd(c.latePenaltyAmount)} / ${c.latePenaltyType === 'PER_MINUTE' ? 'phút muộn' : 'lần muộn'}`
+                                    : '0 ₫ (Không áp dụng phạt)'}
+                            </span>
+                        </li>
+                        <li class="list-group-item d-flex justify-content-between">
                             <span class="text-muted">Ngày bắt đầu:</span>
                             <span class="fw-semibold">${formatDate(c.startDate)}</span>
                         </li>
@@ -800,6 +1074,65 @@
             function formatVnd(amount) {
                 if (amount == null) return '0 ₫';
                 return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+            }
+
+            function openBonusPenaltyModal(contractId) {
+                const c = (activeContractObj && activeContractObj.id === contractId)
+                    ? activeContractObj
+                    : employeeContracts.find(item => item.id === contractId);
+                if (!c) return;
+
+                document.getElementById('bp-contract-id').value = c.id;
+                document.getElementById('bp-modal-contract-num').textContent = c.contractNumber;
+                document.getElementById('bp-bonus-amount').value = c.bonusAmount != null ? c.bonusAmount : 0;
+                document.getElementById('bp-bonus-desc').value = c.bonusDescription || '';
+                document.getElementById('bp-penalty-type').value = c.latePenaltyType || 'PER_OCCURRENCE';
+                document.getElementById('bp-penalty-amount').value = c.latePenaltyAmount != null ? c.latePenaltyAmount : 0;
+                onContractPenaltyTypeChange('bp');
+                openModal('editBonusPenaltyModal');
+            }
+
+            async function saveBonusPenaltyUpdate() {
+                const contractId = parseInt(document.getElementById('bp-contract-id').value);
+                const c = (activeContractObj && activeContractObj.id === contractId)
+                    ? activeContractObj
+                    : employeeContracts.find(item => item.id === contractId);
+                if (!c) return;
+
+                const payload = {
+                    contractNumber: c.contractNumber,
+                    employeeId: c.employee ? c.employee.id : currentEmployeeId,
+                    positionId: c.positionId,
+                    startDate: c.startDate,
+                    endDate: c.endDate,
+                    type: c.type,
+                    status: c.status,
+                    grossSalary: c.grossSalary,
+                    currency: c.currency || 'VND',
+                    housingAllowance: c.housingAllowance || 0,
+                    flightAllowance: c.flightAllowance || 0,
+                    relocationAllowance: c.relocationAllowance || 0,
+                    bonusAmount: parseFloat(document.getElementById('bp-bonus-amount').value) || 0,
+                    bonusDescription: document.getElementById('bp-bonus-desc').value.trim(),
+                    latePenaltyType: document.getElementById('bp-penalty-type').value,
+                    latePenaltyAmount: parseFloat(document.getElementById('bp-penalty-amount').value) || 0
+                };
+
+                try {
+                    await fetchApi(`/api/v1/contracts/${contractId}`, {
+                        method: 'PUT',
+                        body: JSON.stringify(payload)
+                    });
+                    showAlert('Đã cập nhật chế độ Thưởng & Phạt đi muộn của hợp đồng!', 'success');
+                    closeModal('editBonusPenaltyModal');
+                    if (isManager) {
+                        reloadCurrentEmployeeContracts();
+                    } else {
+                        loadMyContracts();
+                    }
+                } catch (e) {
+                    console.error('Update bonus/penalty error', e);
+                }
             }
 
             // ================= SALARY ADJUSTMENT & HISTORY =================

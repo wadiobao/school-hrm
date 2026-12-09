@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import com.kltn.school_hrm.shared.enums.Enums.ContractStatus;
 import com.kltn.school_hrm.shared.enums.Enums.ContractType;
 import com.kltn.school_hrm.shared.enums.Enums.Currency;
+import com.kltn.school_hrm.shared.enums.Enums.LatePenaltyType;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -42,6 +43,12 @@ public class ContractResponse {
     private BigDecimal housingAllowance;
     private BigDecimal flightAllowance;
     private BigDecimal relocationAllowance;
+
+    private BigDecimal bonusAmount;
+    private String bonusDescription;
+    private LatePenaltyType latePenaltyType;
+    private String latePenaltyTypeLabel;
+    private BigDecimal latePenaltyAmount;
 
     // Các trường từ BaseEntity
     private LocalDateTime createdAt;

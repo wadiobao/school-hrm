@@ -111,11 +111,11 @@
 
             <!-- TAB 2: BẢNG LƯƠNG CHI TIẾT (PAYROLLS) -->
             <div class="tab-pane fade" id="payrolls-pane" role="tabpanel">
-                <!-- Banner chính sách lương cứng & thưởng vượt phân công TKB -->
+                <!-- Banner chính sách lương cứng, thưởng hợp đồng & phạt đi muộn từ Điểm danh -->
                 <div class="alert alert-success border-0 shadow-sm d-flex align-items-center mb-3 py-2 px-3 bg-success bg-opacity-10 text-success-emphasis">
                     <i class="bi bi-cash-coin fs-5 me-2"></i>
                     <div class="small">
-                        <strong>Chính sách tính lương trường học:</strong> Lương cơ bản là <strong>Lương cứng mặc định 100% theo hợp đồng</strong> (không khấu trừ theo ngày chấm công). Giáo viên dạy vượt số tiết phân công từ <strong>Thời khóa biểu đã Import</strong> (hoặc dạy thay) sẽ tự động được cộng khoản <strong>Thưởng dạy thêm</strong>.
+                        <strong>Chính sách tính lương trường học:</strong> Lương cơ bản là <strong>Lương cứng 100% theo hợp đồng</strong>, cộng <strong>Thưởng cố định hợp đồng</strong> & <strong>Thưởng dạy vượt phân công TKB / dạy thay</strong>. Hệ thống tự động đối chiếu dữ liệu <strong>Điểm danh (Chấm công)</strong> để khấu trừ <strong>Phạt đi muộn</strong> theo đúng đơn giá và hình thức quy định trên từng hợp đồng.
                     </div>
                 </div>
 
@@ -169,7 +169,7 @@
                     <div class="col-md-3">
                         <div class="card border-0 shadow-sm bg-danger bg-opacity-10 h-100">
                             <div class="card-body">
-                                <div class="text-danger fw-semibold small text-uppercase">Tổng khấu trừ (BH+Thuế)</div>
+                                <div class="text-danger fw-semibold small text-uppercase">Tổng khấu trừ (BH+Thuế+Phạt)</div>
                                 <h3 class="fw-bold mt-1 mb-0" id="stat-payroll-deduction">0 ₫</h3>
                             </div>
                         </div>
@@ -413,18 +413,22 @@
                             <div class="card-body py-2">
                                 <div class="row g-2 small">
                                     <div class="col-sm-6 d-flex justify-content-between">
-                                        <span class="text-muted">Ngày nghỉ không lương đã trừ:</span>
-                                        <span class="fw-semibold" id="ps-unpaid-leave-days">0 ngày</span>
+                                        <span class="text-muted">Đi muộn từ Điểm danh:</span>
+                                        <span class="fw-semibold text-danger" id="ps-late-attendance-info">0 lần (0 phút)</span>
                                     </div>
                                     <div class="col-sm-6 d-flex justify-content-between">
                                         <span class="text-muted">Thu nhập chịu thuế:</span>
                                         <span class="fw-semibold" id="ps-taxable-income">0 ₫</span>
                                     </div>
                                     <div class="col-sm-6 d-flex justify-content-between">
+                                        <span class="text-muted">Ngày nghỉ không lương đã trừ:</span>
+                                        <span class="fw-semibold" id="ps-unpaid-leave-days">0 ngày</span>
+                                    </div>
+                                    <div class="col-sm-6 d-flex justify-content-between">
                                         <span class="text-muted">Phiên bản chính sách:</span>
                                         <span class="fw-semibold" id="ps-policy-version">v1</span>
                                     </div>
-                                    <div class="col-sm-6 d-flex justify-content-between">
+                                    <div class="col-sm-12 d-flex justify-content-between border-top pt-1 mt-1">
                                         <span class="text-muted">Thời điểm tính lương:</span>
                                         <span class="fw-semibold" id="ps-calculated-at">--</span>
                                     </div>
@@ -1316,6 +1320,14 @@
                     document.getElementById('ps-net-salary').textContent = formatCurrency(p.netSalary);
 
                     // Căn cứ tính lương (Snapshot Audit)
+                    const lateInfoEl = document.getElementById('ps-late-attendance-info');
+                    if (lateInfoEl) {
+                        const lCount = p.snapshotLateCount != null ? p.snapshotLateCount : 0;
+                        const lMins = p.snapshotLateMinutes != null ? p.snapshotLateMinutes : 0;
+                        lateInfoEl.textContent = `${lCount} lần (${lMins} phút)`;
+                        lateInfoEl.className = lCount > 0 ? 'fw-semibold text-danger' : 'fw-semibold text-success';
+                    }
+
                     const unpaidLeaveEl = document.getElementById('ps-unpaid-leave-days');
                     if (unpaidLeaveEl) unpaidLeaveEl.textContent = `${p.snapshotUnpaidLeaveDays != null ? p.snapshotUnpaidLeaveDays : 0} ngày`;
 

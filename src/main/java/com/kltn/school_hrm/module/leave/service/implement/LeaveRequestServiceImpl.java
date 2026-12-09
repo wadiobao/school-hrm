@@ -3,12 +3,18 @@ package com.kltn.school_hrm.module.leave.service.implement;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -23,13 +29,20 @@ import com.kltn.school_hrm.module.leave.dto.request.LeaveDecisionRequest;
 import com.kltn.school_hrm.module.approval.dto.response.ApprovalActionResponse;
 import com.kltn.school_hrm.module.approval.dto.response.ApprovalResult;
 import com.kltn.school_hrm.module.approval.dto.response.ApprovalStepResponse;
+import com.kltn.school_hrm.module.core.entity.Department;
 import com.kltn.school_hrm.module.leave.dto.response.LeaveResponse;
+import com.kltn.school_hrm.module.leave.dto.response.SubstituteAvailabilityResponse;
+import com.kltn.school_hrm.module.leave.dto.response.SubstituteAvailabilityResponse.CandidateAvailability;
+import com.kltn.school_hrm.module.leave.dto.response.SubstituteAvailabilityResponse.CandidateDateStatus;
+import com.kltn.school_hrm.module.leave.dto.response.SubstituteAvailabilityResponse.PeriodBrief;
+import com.kltn.school_hrm.module.leave.dto.response.SubstituteAvailabilityResponse.ScheduledLessonItem;
 import com.kltn.school_hrm.module.approval.entity.ApprovalAction;
 import com.kltn.school_hrm.module.approval.entity.ApprovalRequest;
 import com.kltn.school_hrm.module.approval.entity.ApprovalRequestStep;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.leave.entity.LeaveApproval;
 import com.kltn.school_hrm.module.leave.entity.LeaveRequest;
+import com.kltn.school_hrm.module.scheduling.entity.TimeSlot;
 import com.kltn.school_hrm.module.scheduling.entity.TimetableEntry;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableEntryRepository;
 import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
@@ -123,7 +136,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         }
 
         // Nghiệp vụ mới: Không có quỹ phép năm; bắt buộc phải có giáo viên dạy bù hoặc lịch dạy bù hôm khác
-        LeaveCompensationType compType = resolveAndValidateCompensation(employee, request);
+        LeaveCompensationType compType = resolveAndValidateCompensation(employee, request, null);
 
         Employee substituteTeacher = null;
         if (compType == LeaveCompensationType.SUBSTITUTE) {
@@ -207,7 +220,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
 
         // Kiểm tra không rơi hoàn toàn vào kỳ nghỉ hè & bắt buộc phương án dạy bù
         validateNotInSummerBreak(request.getStartDate(), request.getEndDate());
-        LeaveCompensationType compType = resolveAndValidateCompensation(employee, request);
+        LeaveCompensationType compType = resolveAndValidateCompensation(employee, request, id);
 
         leaveRequest.setEmployee(employee);
         leaveRequest.setLeaveType(request.getLeaveType());
@@ -389,7 +402,349 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
         }
     }
 
-    private LeaveCompensationType resolveAndValidateCompensation(Employee employee, LeaveCreateRequest request) {
+    @Override
+    @Transactional(readOnly = true)
+    public SubstituteAvailabilityResponse getSubstituteAvailability(
+            Long requesterId, LocalDate startDate, LocalDate endDate) {
+        Employee requester = employeeRepository.findById(requesterId)
+                .orElseThrow(() -> new BusinessException("Không tìm thấy nhân viên xin nghỉ"));
+        return buildSubstituteAvailability(requester, startDate, endDate, null);
+    }
+
+    private static final DateTimeFormatter VI_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private String getVietnameseDayLabel(int dayOfWeek) {
+        return switch (dayOfWeek) {
+            case 1 -> "Thứ 2";
+            case 2 -> "Thứ 3";
+            case 3 -> "Thứ 4";
+            case 4 -> "Thứ 5";
+            case 5 -> "Thứ 6";
+            case 6 -> "Thứ 7";
+            case 7 -> "Chủ nhật";
+            default -> "Thứ " + dayOfWeek;
+        };
+    }
+
+    private Semester resolveTargetSemester(LocalDate referenceDate) {
+        List<Semester> semesters = semesterRepository.findAll();
+        if (semesters.isEmpty()) {
+            return null;
+        }
+        if (referenceDate != null) {
+            Optional<Semester> matchedByDate = semesters.stream()
+                    .filter(s -> s.getStartDate() != null && s.getEndDate() != null
+                            && !referenceDate.isBefore(s.getStartDate())
+                            && !referenceDate.isAfter(s.getEndDate()))
+                    .findFirst();
+            if (matchedByDate.isPresent()) {
+                return matchedByDate.get();
+            }
+        }
+        return semesters.stream()
+                .filter(s -> s.getStatus() == AcademicStatus.ACTIVE)
+                .findFirst()
+                .orElse(semesters.get(0));
+    }
+
+    private Map<Long, Map<Integer, List<PeriodBrief>>> loadWeeklyScheduleByTeacher(Semester semester) {
+        Map<Long, Map<Integer, List<PeriodBrief>>> weeklyMap = new HashMap<>();
+        if (semester == null) {
+            return weeklyMap;
+        }
+
+        List<TimetableEntry> entries = timetableEntryRepository
+                .findEntriesBySemesterAndStatus(semester.getId(), TimetableStatus.PUBLISHED);
+        if (entries.isEmpty()) {
+            entries = timetableEntryRepository.findEntriesBySemesterAndStatus(semester.getId(), TimetableStatus.DRAFT);
+        }
+
+        for (TimetableEntry entry : entries) {
+            TeachingAssignment ta = entry.getTeachingAssignment();
+            TimeSlot slot = entry.getTimeSlot();
+            Integer dow = entry.getDayOfWeek();
+            if (ta == null || slot == null || dow == null) {
+                continue;
+            }
+
+            Employee assignedTeacher = entry.getSubstituteTeacher() != null
+                    ? entry.getSubstituteTeacher()
+                    : ta.getTeacher();
+            if (assignedTeacher == null) {
+                continue;
+            }
+
+            String slotRange = (slot.getStartTime() != null && slot.getEndTime() != null)
+                    ? (slot.getStartTime() + " - " + slot.getEndTime())
+                    : "";
+            PeriodBrief brief = PeriodBrief.builder()
+                    .timeSlotId(slot.getId())
+                    .periodNumber(slot.getPeriodNumber())
+                    .session(slot.getSession())
+                    .timeSlotRange(slotRange)
+                    .schoolClassName(ta.getSchoolClass() != null ? ta.getSchoolClass().getName() : "")
+                    .subjectName(ta.getSubjectName())
+                    .build();
+
+            weeklyMap.computeIfAbsent(assignedTeacher.getId(), k -> new HashMap<>())
+                    .computeIfAbsent(dow, k -> new ArrayList<>())
+                    .add(brief);
+        }
+
+        // Sắp xếp các tiết trong ngày theo thứ tự tiết học tăng dần
+        weeklyMap.values().forEach(dayMap ->
+                dayMap.values().forEach(list ->
+                        list.sort(Comparator.comparing(PeriodBrief::getPeriodNumber,
+                                Comparator.nullsLast(Comparator.naturalOrder())))));
+        return weeklyMap;
+    }
+
+    private SubstituteAvailabilityResponse buildSubstituteAvailability(
+            Employee requester, LocalDate startDate, LocalDate endDate, Long excludeLeaveId) {
+
+        Department dept = requester.getDepartment();
+        Semester targetSemester = resolveTargetSemester(startDate);
+        Map<Long, Map<Integer, List<PeriodBrief>>> weeklyMap = loadWeeklyScheduleByTeacher(targetSemester);
+
+        List<Employee> colleagues = (dept != null)
+                ? employeeRepository.findColleaguesByDepartmentAndStatus(
+                        dept.getId(), EmployeeStatus.WORKING, requester.getId())
+                : Collections.emptyList();
+
+        boolean hasValidRange = startDate != null && endDate != null && !startDate.isAfter(endDate);
+        LocalDate effectiveEnd = hasValidRange && startDate.plusDays(90).isBefore(endDate)
+                ? startDate.plusDays(90)
+                : endDate;
+
+        Map<Integer, List<PeriodBrief>> requesterWeek = weeklyMap.getOrDefault(requester.getId(), Collections.emptyMap());
+        List<ScheduledLessonItem> requesterLessonsInRange = new ArrayList<>();
+
+        if (hasValidRange) {
+            for (LocalDate d = startDate; !d.isAfter(effectiveEnd); d = d.plusDays(1)) {
+                int dow = d.getDayOfWeek().getValue();
+                for (PeriodBrief p : requesterWeek.getOrDefault(dow, Collections.emptyList())) {
+                    requesterLessonsInRange.add(ScheduledLessonItem.builder()
+                            .date(d)
+                            .dayOfWeek(dow)
+                            .timeSlotId(p.getTimeSlotId())
+                            .periodNumber(p.getPeriodNumber())
+                            .session(p.getSession())
+                            .timeSlotRange(p.getTimeSlotRange())
+                            .schoolClassName(p.getSchoolClassName())
+                            .subjectName(p.getSubjectName())
+                            .build());
+                }
+            }
+        }
+
+        List<LeaveRequest> overlappingLeaves = hasValidRange
+                ? leaveRequestRepository.findActiveOverlappingRange(
+                        BLOCKING_STATUSES, startDate, effectiveEnd, excludeLeaveId)
+                : Collections.emptyList();
+
+        List<CandidateAvailability> candidateDtos = new ArrayList<>();
+        for (Employee cand : colleagues) {
+            Map<Integer, List<PeriodBrief>> rawCandWeek = weeklyMap.getOrDefault(cand.getId(), Collections.emptyMap());
+            Map<Integer, List<PeriodBrief>> normalizedWeek = new LinkedHashMap<>();
+            List<Integer> freeDays = new ArrayList<>();
+            int totalWeeklyPeriods = 0;
+
+            for (int dow = 1; dow <= 6; dow++) {
+                List<PeriodBrief> dayPeriods = rawCandWeek.getOrDefault(dow, Collections.emptyList());
+                normalizedWeek.put(dow, dayPeriods);
+                totalWeeklyPeriods += dayPeriods.size();
+                if (dayPeriods.isEmpty()) {
+                    freeDays.add(dow);
+                }
+            }
+
+            boolean eligible = true;
+            String availabilityStatus = "WEEKLY_VIEW";
+            List<String> conflicts = new ArrayList<>();
+            List<CandidateDateStatus> dateStatuses = new ArrayList<>();
+
+            if (hasValidRange) {
+                boolean hasOnLeave = false;
+                boolean hasTimetableConflict = false;
+                boolean allTargetDaysCompletelyFree = true;
+
+                for (LocalDate d = startDate; !d.isAfter(effectiveEnd); d = d.plusDays(1)) {
+                    int dow = d.getDayOfWeek().getValue();
+                    List<PeriodBrief> neededOnDate = requesterWeek.getOrDefault(dow, Collections.emptyList());
+                    if (dow == 7 && neededOnDate.isEmpty()) {
+                        continue;
+                    }
+
+                    final LocalDate currentDate = d;
+                    Optional<LeaveRequest> candOwnLeave = overlappingLeaves.stream()
+                            .filter(lr -> lr.getEmployee() != null
+                                    && lr.getEmployee().getId().equals(cand.getId())
+                                    && !currentDate.isBefore(lr.getStartDate())
+                                    && !currentDate.isAfter(lr.getEndDate()))
+                            .findFirst();
+
+                    // Gom toàn bộ tiết bận của ứng viên trong ngày d (TKB chính khóa + tiết đã nhận dạy thay đơn khác)
+                    Map<String, PeriodBrief> busyBySlotKey = new LinkedHashMap<>();
+                    for (PeriodBrief pb : rawCandWeek.getOrDefault(dow, Collections.emptyList())) {
+                        busyBySlotKey.put(slotKey(pb), pb);
+                    }
+                    for (LeaveRequest otherLeave : overlappingLeaves) {
+                        if (otherLeave.getCompensationType() == LeaveCompensationType.SUBSTITUTE
+                                && otherLeave.getSubstituteTeacher() != null
+                                && otherLeave.getSubstituteTeacher().getId().equals(cand.getId())
+                                && !currentDate.isBefore(otherLeave.getStartDate())
+                                && !currentDate.isAfter(otherLeave.getEndDate())
+                                && otherLeave.getEmployee() != null) {
+                            List<PeriodBrief> subPeriods = weeklyMap
+                                    .getOrDefault(otherLeave.getEmployee().getId(), Collections.emptyMap())
+                                    .getOrDefault(dow, Collections.emptyList());
+                            for (PeriodBrief sp : subPeriods) {
+                                busyBySlotKey.putIfAbsent(slotKey(sp), PeriodBrief.builder()
+                                        .timeSlotId(sp.getTimeSlotId())
+                                        .periodNumber(sp.getPeriodNumber())
+                                        .session(sp.getSession())
+                                        .timeSlotRange(sp.getTimeSlotRange())
+                                        .schoolClassName(sp.getSchoolClassName() + " (dạy thay)")
+                                        .subjectName(sp.getSubjectName())
+                                        .build());
+                            }
+                        }
+                    }
+
+                    List<Integer> busyPeriodNums = busyBySlotKey.values().stream()
+                            .map(PeriodBrief::getPeriodNumber)
+                            .filter(Objects::nonNull)
+                            .sorted()
+                            .distinct()
+                            .collect(Collectors.toList());
+                    List<Integer> neededPeriodNums = neededOnDate.stream()
+                            .map(PeriodBrief::getPeriodNumber)
+                            .filter(Objects::nonNull)
+                            .sorted()
+                            .distinct()
+                            .collect(Collectors.toList());
+
+                    if (candOwnLeave.isPresent()) {
+                        hasOnLeave = true;
+                        conflicts.add(String.format("%s (%s): Đang có đơn nghỉ phép (%s)",
+                                getVietnameseDayLabel(dow), d.format(VI_DATE_FMT),
+                                candOwnLeave.get().getStatus() == RequestStatus.APPROVED ? "Đã duyệt" : "Chờ duyệt"));
+                        dateStatuses.add(CandidateDateStatus.builder()
+                                .date(d)
+                                .dayOfWeek(dow)
+                                .status("ON_LEAVE")
+                                .busyPeriods(busyPeriodNums)
+                                .neededPeriods(neededPeriodNums)
+                                .conflictPeriods(neededPeriodNums)
+                                .build());
+                        continue;
+                    }
+
+                    List<Integer> conflictPeriodNums = new ArrayList<>();
+                    for (PeriodBrief needed : neededOnDate) {
+                        PeriodBrief matchedBusy = busyBySlotKey.get(slotKey(needed));
+                        if (matchedBusy != null) {
+                            hasTimetableConflict = true;
+                            if (needed.getPeriodNumber() != null) {
+                                conflictPeriodNums.add(needed.getPeriodNumber());
+                            }
+                            String classInfo = (matchedBusy.getSchoolClassName() != null && !matchedBusy.getSchoolClassName().isBlank())
+                                    ? "đang dạy lớp " + matchedBusy.getSchoolClassName()
+                                    : "đã có lịch dạy";
+                            conflicts.add(String.format("%s (%s): Trùng Tiết %s (%s)",
+                                    getVietnameseDayLabel(dow),
+                                    d.format(VI_DATE_FMT),
+                                    needed.getPeriodNumber() != null ? needed.getPeriodNumber() : "?",
+                                    classInfo));
+                        }
+                    }
+
+                    String dayStatus;
+                    if (!conflictPeriodNums.isEmpty()) {
+                        dayStatus = "CONFLICT";
+                        allTargetDaysCompletelyFree = false;
+                    } else if (neededOnDate.isEmpty()) {
+                        dayStatus = busyPeriodNums.isEmpty() ? "FREE_ALL_DAY" : "NO_CLASS_NEEDED";
+                    } else if (busyPeriodNums.isEmpty()) {
+                        dayStatus = "FREE_ALL_DAY";
+                    } else {
+                        dayStatus = "FREE_NEEDED_PERIODS";
+                        allTargetDaysCompletelyFree = false;
+                    }
+
+                    dateStatuses.add(CandidateDateStatus.builder()
+                            .date(d)
+                            .dayOfWeek(dow)
+                            .status(dayStatus)
+                            .busyPeriods(busyPeriodNums)
+                            .neededPeriods(neededPeriodNums)
+                            .conflictPeriods(conflictPeriodNums)
+                            .build());
+                }
+
+                if (hasOnLeave) {
+                    eligible = false;
+                    availabilityStatus = "ON_LEAVE";
+                } else if (hasTimetableConflict) {
+                    eligible = false;
+                    availabilityStatus = "CONFLICT_TIMETABLE";
+                } else {
+                    eligible = true;
+                    availabilityStatus = allTargetDaysCompletelyFree
+                            ? "FREE_ON_TARGET_DAYS"
+                            : "AVAILABLE_NO_CONFLICT";
+                }
+            }
+
+            // Khử trùng lặp thông báo xung đột nếu có
+            Set<String> uniqueConflicts = new LinkedHashSet<>(conflicts);
+
+            candidateDtos.add(CandidateAvailability.builder()
+                    .employeeId(cand.getId())
+                    .employeeCode(cand.getEmployeeCode())
+                    .fullName(cand.getFullName())
+                    .positionName(cand.getPosition() != null ? cand.getPosition().getName() : "")
+                    .totalWeeklyPeriods(totalWeeklyPeriods)
+                    .freeDaysOfWeek(freeDays)
+                    .weeklySchedule(normalizedWeek)
+                    .eligible(eligible)
+                    .availabilityStatus(availabilityStatus)
+                    .conflicts(new ArrayList<>(uniqueConflicts))
+                    .dateStatuses(dateStatuses)
+                    .build());
+        }
+
+        // Ưu tiên giáo viên đủ điều kiện, rảnh toàn bộ ngày cần dạy và ít tiết tuần hơn lên đầu
+        candidateDtos.sort(Comparator
+                .comparing(CandidateAvailability::isEligible).reversed()
+                .thenComparing(c -> "FREE_ON_TARGET_DAYS".equals(c.getAvailabilityStatus()) ? 0 : 1)
+                .thenComparing((CandidateAvailability c) -> c.getFreeDaysOfWeek().size(), Comparator.reverseOrder())
+                .thenComparingInt(CandidateAvailability::getTotalWeeklyPeriods));
+
+        return SubstituteAvailabilityResponse.builder()
+                .requesterId(requester.getId())
+                .requesterName(requester.getFullName())
+                .requesterCode(requester.getEmployeeCode())
+                .departmentId(dept != null ? dept.getId() : null)
+                .departmentName(dept != null ? dept.getName() : "Chưa phân bổ Khoa / Bộ môn")
+                .semesterId(targetSemester != null ? targetSemester.getId() : null)
+                .semesterName(targetSemester != null ? targetSemester.getName() : null)
+                .startDate(startDate)
+                .endDate(endDate)
+                .requesterLessonsInRange(requesterLessonsInRange)
+                .candidates(candidateDtos)
+                .build();
+    }
+
+    private String slotKey(PeriodBrief brief) {
+        if (brief.getTimeSlotId() != null) {
+            return "SLOT_" + brief.getTimeSlotId();
+        }
+        return "PERIOD_" + (brief.getPeriodNumber() != null ? brief.getPeriodNumber() : 0);
+    }
+
+    private LeaveCompensationType resolveAndValidateCompensation(
+            Employee employee, LeaveCreateRequest request, Long excludeLeaveId) {
         LeaveCompensationType compType = request.getCompensationType();
         if (compType == null) {
             if (request.getSubstituteTeacherId() != null) {
@@ -413,6 +768,28 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                     .orElseThrow(() -> new BusinessException("Không tìm thấy giáo viên dạy thay."));
             if (sub.getStatus() != EmployeeStatus.WORKING) {
                 throw new BusinessException("Giáo viên dạy thay hiện không ở trạng thái đang làm việc.");
+            }
+
+            // 1. Khóa cứng ràng buộc cùng Khoa / Bộ môn
+            if (employee.getDepartment() == null || sub.getDepartment() == null
+                    || !employee.getDepartment().getId().equals(sub.getDepartment().getId())) {
+                String reqDeptName = employee.getDepartment() != null ? employee.getDepartment().getName() : "N/A";
+                throw new BusinessException(
+                        "Giáo viên dạy thay bắt buộc phải thuộc cùng Khoa / Bộ môn (" + reqDeptName + ").");
+            }
+
+            // 2. Kiểm tra xung đột lịch giảng dạy Thời khóa biểu & đơn nghỉ phép trùng ngày
+            SubstituteAvailabilityResponse availability = buildSubstituteAvailability(
+                    employee, request.getStartDate(), request.getEndDate(), excludeLeaveId);
+            Optional<CandidateAvailability> matchedCand = availability.getCandidates().stream()
+                    .filter(c -> c.getEmployeeId().equals(sub.getId()))
+                    .findFirst();
+            if (matchedCand.isPresent() && !matchedCand.get().isEligible()) {
+                String detail = matchedCand.get().getConflicts().isEmpty()
+                        ? "Trùng lịch công tác"
+                        : String.join("; ", matchedCand.get().getConflicts());
+                throw new BusinessException(
+                        "Giáo viên " + sub.getFullName() + " không thể dạy thay do xung đột lịch: " + detail);
             }
         } else if (compType == LeaveCompensationType.MAKEUP_OTHER_DAY) {
             if (request.getMakeupDate() == null) {
@@ -464,7 +841,7 @@ public class LeaveRequestServiceImpl implements LeaveRequestService {
                     .findEntriesBySemesterAndStatus(matchedSemester.getId(), TimetableStatus.PUBLISHED);
             if (semesterEntries.isEmpty()) {
                 semesterEntries = timetableEntryRepository
-                        .findEntriesBySemesterAndStatus(matchedSemester.getId(), null);
+                        .findEntriesBySemesterAndStatus(matchedSemester.getId(), TimetableStatus.DRAFT);
             }
 
             List<TimetableEntry> teacherEntries = semesterEntries.stream()

@@ -24,6 +24,9 @@ public class TimetableImportResultResponse {
     private int totalPeriodsImported;
     private int totalClassesImported;
     private int totalAssignmentsSynced;
+    private int totalAssignmentsTerminated;
+    private int recalculatedAttendanceCount;
+    private int flaggedPayrollCount;
     private long executionTimeMs;
 
     @Builder.Default
@@ -31,4 +34,7 @@ public class TimetableImportResultResponse {
 
     @Builder.Default
     private List<String> warnings = new ArrayList<>();
+
+    @Builder.Default
+    private List<String> conflictingLeaveWarnings = new ArrayList<>();
 }

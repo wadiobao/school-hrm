@@ -78,6 +78,14 @@ public class Payroll extends BaseEntity {
     @Column(name = "snapshot_unpaid_leave_days", precision = 4, scale = 1)
     private BigDecimal snapshotUnpaidLeaveDays;
 
+    /** Số lần (ngày) đi muộn ghi nhận từ Điểm danh trong kỳ lương */
+    @Column(name = "snapshot_late_count")
+    private Integer snapshotLateCount;
+
+    /** Tổng số phút đi muộn ghi nhận từ Điểm danh trong kỳ lương */
+    @Column(name = "snapshot_late_minutes")
+    private Integer snapshotLateMinutes;
+
     /** Thu nhập chịu thuế TNCN = gross - giảm trừ gia cảnh - bảo hiểm */
     @Column(name = "snapshot_taxable_income", precision = 15, scale = 2)
     private BigDecimal snapshotTaxableIncome;

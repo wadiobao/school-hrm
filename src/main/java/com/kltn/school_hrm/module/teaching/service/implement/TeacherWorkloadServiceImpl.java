@@ -2,8 +2,10 @@ package com.kltn.school_hrm.module.teaching.service.implement;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +20,8 @@ import com.kltn.school_hrm.module.academic.repository.SchoolClassRepository;
 import com.kltn.school_hrm.module.academic.repository.SemesterRepository;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
+import com.kltn.school_hrm.module.scheduling.entity.TimetableEntry;
+import com.kltn.school_hrm.module.scheduling.repository.TimetableEntryRepository;
 import com.kltn.school_hrm.module.teaching.dto.response.TeacherWorkloadResponse;
 import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
 import com.kltn.school_hrm.module.teaching.entity.TeachingNorm;
@@ -27,6 +31,7 @@ import com.kltn.school_hrm.module.teaching.service.TeacherWorkloadService;
 import com.kltn.school_hrm.shared.enums.Enums.ClassStatus;
 import com.kltn.school_hrm.shared.enums.Enums.PositionCode;
 import com.kltn.school_hrm.shared.enums.Enums.TeachingAssignmentStatus;
+import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
 import com.kltn.school_hrm.shared.exception.custom.ResourceNotFoundException;
 
 import lombok.RequiredArgsConstructor;
@@ -63,6 +68,7 @@ public class TeacherWorkloadServiceImpl implements TeacherWorkloadService {
     private final TeachingAssignmentRepository assignmentRepository;
     private final ClassSubjectRepository classSubjectRepository;
     private final TeachingNormRepository teachingNormRepository;
+    private final TimetableEntryRepository timetableEntryRepository;
 
     @Override
     public TeacherWorkloadResponse getTeacherWorkload(Long teacherId, Long semesterId) {
@@ -72,7 +78,9 @@ public class TeacherWorkloadServiceImpl implements TeacherWorkloadService {
         Semester semester = semesterRepository.findById(semesterId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy học kỳ với id: " + semesterId));
 
-        return calculateWorkloadForTeacher(teacher, semester);
+        List<TimetableEntry> publishedEntries = timetableEntryRepository.findEntriesBySemesterAndStatus(
+                semesterId, TimetableStatus.PUBLISHED);
+        return calculateWorkloadForTeacher(teacher, semester, publishedEntries);
     }
 
     @Override
@@ -80,43 +88,72 @@ public class TeacherWorkloadServiceImpl implements TeacherWorkloadService {
         Semester semester = semesterRepository.findById(semesterId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy học kỳ với id: " + semesterId));
 
+        List<TimetableEntry> publishedEntries = timetableEntryRepository.findEntriesBySemesterAndStatus(
+                semesterId, TimetableStatus.PUBLISHED);
+        Set<Long> teachersInTimetable = new HashSet<>();
+        for (TimetableEntry te : publishedEntries) {
+            if (te.getSubstituteTeacher() != null) {
+                teachersInTimetable.add(te.getSubstituteTeacher().getId());
+            } else if (te.getTeachingAssignment() != null && te.getTeachingAssignment().getTeacher() != null) {
+                teachersInTimetable.add(te.getTeachingAssignment().getTeacher().getId());
+            }
+        }
+
         List<Employee> allEmployees = employeeRepository.findAll();
         List<TeacherWorkloadResponse> result = new ArrayList<>();
 
         for (Employee teacher : allEmployees) {
+            boolean inTimetable = teachersInTimetable.contains(teacher.getId());
             List<TeachingAssignment> assignments = assignmentRepository.findByTeacherIdAndStatus(
                     teacher.getId(), TeachingAssignmentStatus.ACTIVE);
-            if (!assignments.isEmpty()) {
-                result.add(calculateWorkloadForTeacher(teacher, semester));
+            if (inTimetable || !assignments.isEmpty()) {
+                result.add(calculateWorkloadForTeacher(teacher, semester, publishedEntries));
             }
         }
 
         return result;
     }
 
-    private TeacherWorkloadResponse calculateWorkloadForTeacher(Employee teacher, Semester semester) {
-        List<TeachingAssignment> assignments = assignmentRepository.findByTeacherIdAndStatus(
-                teacher.getId(), TeachingAssignmentStatus.ACTIVE);
-
+    private TeacherWorkloadResponse calculateWorkloadForTeacher(
+            Employee teacher, Semester semester, List<TimetableEntry> publishedEntries) {
         double totalAssignedPeriods = 0.0;
+        String dataSource;
 
-        for (TeachingAssignment ta : assignments) {
-            if (ta.getSchoolClass() != null && ta.getSubject() != null) {
-                if (ta.getSchoolClass().getAcademicYear() != null && semester.getAcademicYear() != null) {
-                    if (!ta.getSchoolClass().getAcademicYear().getId().equals(semester.getAcademicYear().getId())) {
-                        continue;
-                    }
+        if (publishedEntries != null && !publishedEntries.isEmpty()) {
+            dataSource = "TIMETABLE_PUBLISHED";
+            for (TimetableEntry te : publishedEntries) {
+                Employee effectiveTeacher = te.getSubstituteTeacher() != null
+                        ? te.getSubstituteTeacher()
+                        : (te.getTeachingAssignment() != null ? te.getTeachingAssignment().getTeacher() : null);
+                if (effectiveTeacher != null && effectiveTeacher.getId().equals(teacher.getId())) {
+                    totalAssignedPeriods += 1.0;
                 }
+            }
+        } else {
+            dataSource = "TEACHING_ASSIGNMENT";
+            List<TeachingAssignment> assignments = assignmentRepository.findByTeacherIdAndStatus(
+                    teacher.getId(), TeachingAssignmentStatus.ACTIVE);
 
-                Optional<ClassSubject> csOpt = classSubjectRepository.findBySchoolClassIdAndSubjectIdAndSemesterId(
-                        ta.getSchoolClass().getId(), ta.getSubject().getId(), semester.getId());
+            for (TeachingAssignment ta : assignments) {
+                if (ta.getSchoolClass() != null && ta.getSubject() != null) {
+                    if (ta.getSchoolClass().getAcademicYear() != null && semester.getAcademicYear() != null) {
+                        if (!ta.getSchoolClass().getAcademicYear().getId().equals(semester.getAcademicYear().getId())) {
+                            continue;
+                        }
+                    }
 
-                if (csOpt.isPresent() && csOpt.get().getPeriodsPerWeek() != null) {
-                    totalAssignedPeriods += csOpt.get().getPeriodsPerWeek();
-                } else {
-                    log.warn("SCH-03: Giáo viên '{}' (ID: {}) có phân công '{}' cho lớp '{}' nhưng không có cấu hình ClassSubject trong học kỳ '{}' (ID: {}).",
-                            teacher.getFullName(), teacher.getId(), ta.getSubjectName(),
-                            ta.getSchoolClass().getName(), semester.getName(), semester.getId());
+                    Optional<ClassSubject> csOpt = classSubjectRepository.findBySchoolClassIdAndSubjectIdAndSemesterId(
+                            ta.getSchoolClass().getId(), ta.getSubject().getId(), semester.getId());
+
+                    if (csOpt.isPresent() && csOpt.get().getPeriodsPerWeek() != null) {
+                        totalAssignedPeriods += csOpt.get().getPeriodsPerWeek();
+                    } else if (ta.getWeeklyContactHours() != null && ta.getWeeklyContactHours() > 0) {
+                        totalAssignedPeriods += ta.getWeeklyContactHours();
+                    } else {
+                        log.warn("SCH-03: Giáo viên '{}' (ID: {}) có phân công '{}' cho lớp '{}' nhưng không có cấu hình ClassSubject trong học kỳ '{}' (ID: {}).",
+                                teacher.getFullName(), teacher.getId(), ta.getSubjectName(),
+                                ta.getSchoolClass().getName(), semester.getName(), semester.getId());
+                    }
                 }
             }
         }
@@ -216,6 +253,7 @@ public class TeacherWorkloadServiceImpl implements TeacherWorkloadService {
                 .yearlyDifference35Weeks(yearlyDiff35Weeks)
                 .workloadStatus(status)
                 .complianceNote(complianceNote)
+                .dataSource(dataSource)
                 .build();
     }
 }

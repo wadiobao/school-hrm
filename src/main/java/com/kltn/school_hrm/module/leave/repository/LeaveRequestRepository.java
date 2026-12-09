@@ -60,5 +60,20 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
 			@Param("employeeId") Long employeeId,
 			@Param("startDate") LocalDate startDate,
 			@Param("endDate") LocalDate endDate);
+
+	@Query("""
+			    SELECT lr FROM LeaveRequest lr
+			    JOIN FETCH lr.employee e
+			    LEFT JOIN FETCH lr.substituteTeacher st
+			    WHERE lr.status IN :statuses
+			      AND lr.startDate <= :endDate
+			      AND lr.endDate >= :startDate
+			      AND (:excludeLeaveId IS NULL OR lr.id <> :excludeLeaveId)
+			""")
+	List<LeaveRequest> findActiveOverlappingRange(
+			@Param("statuses") Collection<RequestStatus> statuses,
+			@Param("startDate") LocalDate startDate,
+			@Param("endDate") LocalDate endDate,
+			@Param("excludeLeaveId") Long excludeLeaveId);
 }
 

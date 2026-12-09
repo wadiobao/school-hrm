@@ -15,7 +15,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
@@ -41,6 +43,7 @@ import com.kltn.school_hrm.module.scheduling.dto.response.TimetableImportResultR
 import com.kltn.school_hrm.module.scheduling.entity.TimeSlot;
 import com.kltn.school_hrm.module.scheduling.entity.Timetable;
 import com.kltn.school_hrm.module.scheduling.entity.TimetableEntry;
+import com.kltn.school_hrm.module.scheduling.event.TimetableChangedEvent;
 import com.kltn.school_hrm.module.scheduling.repository.TimeSlotRepository;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableEntryRepository;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableRepository;
@@ -74,6 +77,7 @@ public class TimetableImportServiceImpl implements TimetableImportService {
     private final TeachingAssignmentRepository teachingAssignmentRepository;
     private final TimetableRepository timetableRepository;
     private final TimetableEntryRepository timetableEntryRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     private record ParsedRow(
             int rowNumber,
@@ -302,8 +306,34 @@ public class TimetableImportServiceImpl implements TimetableImportService {
 
         // 2. Gom nhóm theo từng Lớp và tạo/cập nhật Timetable + TimetableEntry
         Map<Long, List<ValidatedSlot>> slotsByClass = new LinkedHashMap<>();
+        Set<Long> affectedTeacherIds = new HashSet<>();
         for (ValidatedSlot vs : validatedSlots) {
             slotsByClass.computeIfAbsent(vs.schoolClass().getId(), k -> new ArrayList<>()).add(vs);
+            if (vs.teacher() != null) {
+                affectedTeacherIds.add(vs.teacher().getId());
+            }
+        }
+
+        // Thu hồi các TeachingAssignment cũ của các lớp được import CHỈ KHI chốt áp dụng ngay (autoPublish = true)
+        int totalAssignmentsTerminated = 0;
+        if (overwrite && autoPublish) {
+            Set<Long> activeSyncedIds = syncedAssignments.values().stream()
+                    .map(TeachingAssignment::getId)
+                    .collect(Collectors.toSet());
+            for (Long classId : slotsByClass.keySet()) {
+                List<TeachingAssignment> existingClassAssignments = teachingAssignmentRepository.findBySchoolClassId(classId);
+                for (TeachingAssignment oldTa : existingClassAssignments) {
+                    if (oldTa.getStatus() == TeachingAssignmentStatus.ACTIVE
+                            && !activeSyncedIds.contains(oldTa.getId())) {
+                        oldTa.setStatus(TeachingAssignmentStatus.TERMINATED);
+                        teachingAssignmentRepository.save(oldTa);
+                        totalAssignmentsTerminated++;
+                        if (oldTa.getTeacher() != null) {
+                            affectedTeacherIds.add(oldTa.getTeacher().getId());
+                        }
+                    }
+                }
+            }
         }
 
         int totalEntriesSaved = 0;
@@ -312,11 +342,19 @@ public class TimetableImportServiceImpl implements TimetableImportService {
             SchoolClass sc = classSlots.get(0).schoolClass();
 
             Timetable timetable;
-            if (overwrite) {
+            // Chỉ lưu trữ (ARCHIVED) bản TKB đang áp dụng khi bản import mới được chốt công bố ngay (autoPublish = true)
+            if (overwrite && autoPublish) {
                 List<Timetable> existingList = timetableRepository
                         .findBySchoolClassIdAndSemesterIdOrderByVersionDesc(sc.getId(), semester.getId());
                 for (Timetable oldTt : existingList) {
                     if (oldTt.getStatus() == TimetableStatus.PUBLISHED) {
+                        for (TimetableEntry oldTe : timetableEntryRepository.findByTimetableId(oldTt.getId())) {
+                            if (oldTe.getSubstituteTeacher() != null) {
+                                affectedTeacherIds.add(oldTe.getSubstituteTeacher().getId());
+                            } else if (oldTe.getTeachingAssignment() != null && oldTe.getTeachingAssignment().getTeacher() != null) {
+                                affectedTeacherIds.add(oldTe.getTeachingAssignment().getTeacher().getId());
+                            }
+                        }
                         oldTt.setStatus(TimetableStatus.ARCHIVED);
                         timetableRepository.save(oldTt);
                     }
@@ -356,8 +394,30 @@ public class TimetableImportServiceImpl implements TimetableImportService {
             totalEntriesSaved += entriesToSave.size();
         }
 
-        log.info("Đã import TKB từ '{}' cho học kỳ {}: {} lớp, {} tiết, {} phân công đồng bộ.",
-                file.getOriginalFilename(), semester.getName(), slotsByClass.size(), totalEntriesSaved, syncedAssignments.size());
+        int recalculatedAttendance = 0;
+        int flaggedPayrolls = 0;
+        List<String> leaveWarnings = new ArrayList<>();
+        if (autoPublish && eventPublisher != null) {
+            timetableRepository.flush();
+            timetableEntryRepository.flush();
+            TimetableChangedEvent event = new TimetableChangedEvent(
+                    this,
+                    semester.getId(),
+                    semester.getName(),
+                    semester.getStartDate(),
+                    semester.getEndDate(),
+                    slotsByClass.keySet(),
+                    affectedTeacherIds,
+                    "IMPORT");
+            eventPublisher.publishEvent(event);
+            recalculatedAttendance = event.getRecalculatedAttendanceCount().get();
+            flaggedPayrolls = event.getFlaggedPayrollCount().get();
+            leaveWarnings.addAll(event.getConflictingLeaveWarnings());
+        }
+
+        log.info("Đã import TKB từ '{}' cho học kỳ {}: {} lớp, {} tiết, {} phân công đồng bộ, {} phân công thu hồi.",
+                file.getOriginalFilename(), semester.getName(), slotsByClass.size(),
+                totalEntriesSaved, syncedAssignments.size(), totalAssignmentsTerminated);
 
         return TimetableImportResultResponse.builder()
                 .success(true)
@@ -367,9 +427,13 @@ public class TimetableImportServiceImpl implements TimetableImportService {
                 .totalPeriodsImported(totalEntriesSaved)
                 .totalClassesImported(slotsByClass.size())
                 .totalAssignmentsSynced(syncedAssignments.size())
+                .totalAssignmentsTerminated(totalAssignmentsTerminated)
+                .recalculatedAttendanceCount(recalculatedAttendance)
+                .flaggedPayrollCount(flaggedPayrolls)
                 .executionTimeMs(System.currentTimeMillis() - startMs)
                 .errors(errors)
                 .warnings(warnings)
+                .conflictingLeaveWarnings(leaveWarnings)
                 .build();
     }
 
@@ -445,7 +509,7 @@ public class TimetableImportServiceImpl implements TimetableImportService {
                 }
                 String delimiter = trimmed.contains(";") && !trimmed.contains(",") ? ";" : ",";
                 String[] cols = trimmed.split(delimiter, -1);
-                if (lineNum == 1 && isHeaderRow(cols)) {
+                if (rows.isEmpty() && isHeaderRow(cols)) {
                     continue;
                 }
                 rows.add(new ParsedRow(
@@ -502,8 +566,8 @@ public class TimetableImportServiceImpl implements TimetableImportService {
         if (cols == null || cols.length == 0) {
             return false;
         }
-        String first = normalizeKey(cols[0]);
-        return first.contains("class") || first.contains("lop") || first.contains("tenlop");
+        String first = getCol(cols, 0).replace("\uFEFF", "").toUpperCase(Locale.ROOT);
+        return first.contains("CLASS") || first.contains("LOP") || first.contains("LỚP") || first.contains("TENLOP");
     }
 
     private String getCol(String[] cols, int idx) {

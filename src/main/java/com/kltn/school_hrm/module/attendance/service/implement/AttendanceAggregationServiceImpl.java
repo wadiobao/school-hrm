@@ -51,6 +51,7 @@ public class AttendanceAggregationServiceImpl implements AttendanceAggregationSe
     private final EmployeeShiftAssignmentRepository assignmentRepository;
     private final AttendanceCalculationService calculationService;
     private final HolidayRepository holidayRepository;
+    private final TimetableScheduleResolver timetableScheduleResolver;
 
     @Override
     public AttendanceRecord aggregate(Long employeeId, LocalDate businessDate) {
@@ -160,17 +161,17 @@ public class AttendanceAggregationServiceImpl implements AttendanceAggregationSe
         record.setFirstCheckIn(firstCheckInTotal);
         record.setLastCheckOut(lastCheckOutTotal);
 
-        // ── 5. Calculation (reuse assignment từ bước 1) ─────────────────────
-        if (assignment != null && assignment.getShift() != null) {
-            Shift shift = assignment.getShift();
-            AttendanceCalculationResult result = calculationService.calculateFromRecord(record, shift);
+        // ── 5. Calculation (ưu tiên TKB PUBLISHED, fallback về assignment) ──
+        TimetableScheduleResolver.ResolvedSchedule resolved = timetableScheduleResolver.resolveSchedule(
+                employeeId, businessDate, assignment);
+        if (resolved.effectiveShift() != null) {
+            AttendanceCalculationResult result = calculationService.calculateFromRecord(record, resolved.effectiveShift());
             record.setLateMinutes(result.getLateMinutes());
             record.setEarlyLeaveMinutes(result.getEarlyLeaveMinutes());
             record.setWorkedMinutes(result.getWorkedMinutes());
             record.setStatus(result.getStatus());
         } else {
-            // Không có lịch ca cố định
-            boolean isHoliday = holidayRepository.existsByDate(businessDate);
+            // Không có lịch ca cố định hoặc ngày không có tiết TKB
             boolean hasIncomplete = sessions.stream().anyMatch(s -> s.getCheckIn() == null || s.getCheckOut() == null);
 
             if (hasIncomplete) {
@@ -178,7 +179,8 @@ public class AttendanceAggregationServiceImpl implements AttendanceAggregationSe
             } else {
                 record.setStatus(AttendanceStatus.PRESENT);
             }
-
+            record.setLateMinutes(0);
+            record.setEarlyLeaveMinutes(0);
             record.setWorkedMinutes(sessions.stream()
                 .mapToInt(s -> s.getWorkedMinutes() != null ? s.getWorkedMinutes() : 0)
                 .sum());

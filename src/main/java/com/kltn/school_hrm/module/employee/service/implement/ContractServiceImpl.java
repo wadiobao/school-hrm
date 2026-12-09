@@ -21,6 +21,7 @@ import com.kltn.school_hrm.module.employee.service.ContractService;
 import com.kltn.school_hrm.shared.enums.Enums.ContractStatus;
 import com.kltn.school_hrm.shared.enums.Enums.ContractType;
 import com.kltn.school_hrm.shared.enums.Enums.EmployeeStatus;
+import com.kltn.school_hrm.shared.enums.Enums.LatePenaltyType;
 import com.kltn.school_hrm.shared.enums.Enums.SalaryChangeReason;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.shared.exception.custom.NotFoundException;
@@ -91,6 +92,10 @@ public class ContractServiceImpl implements ContractService {
             employee.setStatus(EmployeeStatus.WORKING);
         }
 
+        LatePenaltyType resolvedPenaltyType = request.getLatePenaltyType() != null
+                ? request.getLatePenaltyType()
+                : LatePenaltyType.PER_OCCURRENCE;
+
         // 5. Tạo mới hợp đồng
         Contract contract = Contract.builder()
                 .contractNumber(request.getContractNumber())
@@ -104,6 +109,10 @@ public class ContractServiceImpl implements ContractService {
                 .housingAllowance(request.getHousingAllowance())
                 .flightAllowance(request.getFlightAllowance())
                 .relocationAllowance(request.getRelocationAllowance())
+                .bonusAmount(request.getBonusAmount())
+                .bonusDescription(request.getBonusDescription() != null ? request.getBonusDescription().trim() : null)
+                .latePenaltyType(resolvedPenaltyType)
+                .latePenaltyAmount(request.getLatePenaltyAmount())
                 .status(ContractStatus.ACTIVE)
                 .build();
 
@@ -254,6 +263,10 @@ public class ContractServiceImpl implements ContractService {
         if (request.getHousingAllowance() != null) contract.setHousingAllowance(request.getHousingAllowance());
         if (request.getFlightAllowance() != null) contract.setFlightAllowance(request.getFlightAllowance());
         if (request.getRelocationAllowance() != null) contract.setRelocationAllowance(request.getRelocationAllowance());
+        if (request.getBonusAmount() != null) contract.setBonusAmount(request.getBonusAmount());
+        if (request.getBonusDescription() != null) contract.setBonusDescription(request.getBonusDescription().trim());
+        if (request.getLatePenaltyType() != null) contract.setLatePenaltyType(request.getLatePenaltyType());
+        if (request.getLatePenaltyAmount() != null) contract.setLatePenaltyAmount(request.getLatePenaltyAmount());
         if (request.getCurrency() != null) contract.setCurrency(request.getCurrency());
 
         contract.validate();
@@ -289,6 +302,10 @@ public class ContractServiceImpl implements ContractService {
                 && !contract.getStartDate().isAfter(today)
                 && (contract.getEndDate() == null || !contract.getEndDate().isBefore(today));
 
+        LatePenaltyType pType = contract.getLatePenaltyType() != null
+                ? contract.getLatePenaltyType()
+                : LatePenaltyType.PER_OCCURRENCE;
+
         return ContractResponse.builder()
                 .id(contract.getId())
                 .contractNumber(contract.getContractNumber())
@@ -309,6 +326,11 @@ public class ContractServiceImpl implements ContractService {
                 .housingAllowance(contract.getHousingAllowance())
                 .flightAllowance(contract.getFlightAllowance())
                 .relocationAllowance(contract.getRelocationAllowance())
+                .bonusAmount(contract.getBonusAmount())
+                .bonusDescription(contract.getBonusDescription())
+                .latePenaltyType(pType)
+                .latePenaltyTypeLabel(pType.getLabel())
+                .latePenaltyAmount(contract.getLatePenaltyAmount())
                 .createdAt(contract.getCreatedAt())
                 .updatedAt(contract.getUpdatedAt())
                 .build();

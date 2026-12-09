@@ -2,9 +2,15 @@ package com.kltn.school_hrm.module.payroll.service.implement;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.NumberFormat;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -12,7 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.kltn.school_hrm.module.academic.entity.Semester;
 import com.kltn.school_hrm.module.academic.repository.SemesterRepository;
+import com.kltn.school_hrm.module.attendance.entity.Attendance;
+import com.kltn.school_hrm.module.attendance.entity.AttendanceRecord;
+import com.kltn.school_hrm.module.attendance.entity.EmployeeShiftAssignment;
+import com.kltn.school_hrm.module.attendance.entity.Shift;
+import com.kltn.school_hrm.module.attendance.repository.AttendanceRecordRepository;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRepository;
+import com.kltn.school_hrm.module.attendance.repository.EmployeeShiftAssignmentRepository;
 import com.kltn.school_hrm.module.employee.entity.Contract;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.employee.repository.ContractRepository;
@@ -32,7 +44,9 @@ import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
 import com.kltn.school_hrm.module.teaching.entity.TeachingLog;
 import com.kltn.school_hrm.module.teaching.repository.TeachingAssignmentRepository;
 import com.kltn.school_hrm.module.teaching.repository.TeachingLogRepository;
+import com.kltn.school_hrm.shared.enums.Enums.AttendanceStatus;
 import com.kltn.school_hrm.shared.enums.Enums.EmployeeStatus;
+import com.kltn.school_hrm.shared.enums.Enums.LatePenaltyType;
 import com.kltn.school_hrm.shared.enums.Enums.PayrollItemType;
 import com.kltn.school_hrm.shared.enums.Enums.PayrollPeriodStatus;
 import com.kltn.school_hrm.shared.enums.Enums.PayrollStatus;
@@ -71,6 +85,8 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
     private final EmployeeRepository employeeRepository;
     private final ContractRepository contractRepository;
     private final AttendanceRepository attendanceRepository;
+    private final AttendanceRecordRepository attendanceRecordRepository;
+    private final EmployeeShiftAssignmentRepository shiftAssignmentRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final TeachingLogRepository teachingLogRepository;
     private final TeachingAssignmentRepository teachingAssignmentRepository;
@@ -189,37 +205,86 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
             extraTeachingBonus = bonusPerPeriod.multiply(BigDecimal.valueOf(extraPeriods));
         }
 
-        // 4. Phụ cấp từ hợp đồng
+        // 4. Phụ cấp & Thưởng cố định từ hợp đồng
         BigDecimal housingAllowance = orZero(contract.getHousingAllowance());
         BigDecimal flightAllowance = orZero(contract.getFlightAllowance());
         BigDecimal relocationAllowance = orZero(contract.getRelocationAllowance());
         BigDecimal totalAllowances = housingAllowance.add(flightAllowance).add(relocationAllowance);
 
-        // 5. Gross = lương cứng + phụ cấp + thưởng dạy vượt phân công
-        BigDecimal gross = baseSalary.add(totalAllowances).add(extraTeachingBonus);
+        BigDecimal contractBonus = orZero(contract.getBonusAmount()).setScale(0, RoundingMode.HALF_UP);
+        String contractBonusDesc = (contract.getBonusDescription() != null && !contract.getBonusDescription().isBlank())
+                ? contract.getBonusDescription().trim()
+                : "Thưởng cố định theo hợp đồng";
 
-        // 6. Lấy chính sách thuế TNCN hiệu lực tại thời điểm kết thúc kỳ lương
+        // 5. Gross = lương cứng + phụ cấp + thưởng hợp đồng + thưởng dạy vượt phân công
+        BigDecimal gross = baseSalary.add(totalAllowances).add(contractBonus).add(extraTeachingBonus);
+
+        // 6. Liên kết dữ liệu Điểm danh để thống kê đi muộn và tính phạt tùy theo hợp đồng
+        LateAttendanceSummary lateSummary = summarizeLateAttendance(employee.getId(), start, end);
+        LatePenaltyType penaltyType = contract.getLatePenaltyType() != null
+                ? contract.getLatePenaltyType()
+                : LatePenaltyType.PER_OCCURRENCE;
+        BigDecimal unitLatePenalty = orZero(contract.getLatePenaltyAmount());
+        BigDecimal latePenalty = BigDecimal.ZERO;
+        String latePenaltyDesc = null;
+
+        if (unitLatePenalty.signum() > 0) {
+            if (penaltyType == LatePenaltyType.PER_MINUTE && lateSummary.totalLateMinutes() > 0) {
+                latePenalty = unitLatePenalty
+                        .multiply(BigDecimal.valueOf(lateSummary.totalLateMinutes()))
+                        .setScale(0, RoundingMode.HALF_UP);
+                latePenaltyDesc = String.format("Phạt đi muộn theo HĐ (%d phút / %d lần × %s đ/phút)",
+                        lateSummary.totalLateMinutes(),
+                        lateSummary.lateCount(),
+                        formatPlainVnd(unitLatePenalty));
+            } else if (penaltyType == LatePenaltyType.PER_OCCURRENCE && lateSummary.lateCount() > 0) {
+                latePenalty = unitLatePenalty
+                        .multiply(BigDecimal.valueOf(lateSummary.lateCount()))
+                        .setScale(0, RoundingMode.HALF_UP);
+                String minDetail = lateSummary.totalLateMinutes() > 0
+                        ? String.format(" / %d phút", lateSummary.totalLateMinutes())
+                        : "";
+                latePenaltyDesc = String.format("Phạt đi muộn theo HĐ (%d lần%s × %s đ/lần)",
+                        lateSummary.lateCount(),
+                        minDetail,
+                        formatPlainVnd(unitLatePenalty));
+            }
+        }
+
+        // 7. Lấy chính sách thuế TNCN hiệu lực tại thời điểm kết thúc kỳ lương
         com.kltn.school_hrm.module.payroll.entity.TaxPolicy activeTaxPolicy = taxPolicyService.getActivePolicyEntity(end);
 
-        // 7. Bảo hiểm (tính trên lương hợp đồng theo tỷ lệ trong TaxPolicy)
+        // 8. Bảo hiểm (tính trên lương hợp đồng theo tỷ lệ trong TaxPolicy)
         BigDecimal insurance = insuranceCalculator.calculate(contractSalary, activeTaxPolicy);
 
-        // 8. Thu nhập chịu thuế (Taxable Income) = Lương cứng + Thưởng dạy thêm + các khoản phụ cấp chịu thuế
+        // 9. Thu nhập chịu thuế (Taxable Income) = Lương cứng + Thưởng HĐ + Thưởng dạy thêm + các khoản phụ cấp chịu thuế
         BigDecimal taxableIncome = taxableIncomeCalculator.calculate(
-                baseSalary.add(extraTeachingBonus), contract, activeTaxPolicy);
+                baseSalary.add(contractBonus).add(extraTeachingBonus), contract, activeTaxPolicy);
 
-        // 9. Số người phụ thuộc từ hồ sơ nhân viên
+        // 10. Số người phụ thuộc từ hồ sơ nhân viên
         int dependentCount = employee.getDependentCount() != null ? employee.getDependentCount() : 0;
 
-        // 10. Thuế TNCN lũy tiến theo chính sách đang cấu hình
+        // 11. Thuế TNCN lũy tiến theo chính sách đang cấu hình
         com.kltn.school_hrm.module.payroll.tax.TaxCalculationResult taxResult = pitCalculator.calculate(
                 taxableIncome, insurance, dependentCount, activeTaxPolicy);
         BigDecimal tax = taxResult.getPitAmount();
 
-        BigDecimal totalDeductions = insurance.add(tax);
+        BigDecimal totalDeductions = insurance.add(tax).add(latePenalty);
         BigDecimal netSalary = gross.subtract(totalDeductions).max(BigDecimal.ZERO);
 
-        // 11. Lưu Payroll ở trạng thái CALCULATING
+        List<String> noteParts = new ArrayList<>();
+        if (assignedPeriodsInPeriod > 0) {
+            noteParts.add("Phân công TKB: " + assignedPeriodsInPeriod + " tiết");
+        }
+        if (extraPeriods > 0) {
+            noteParts.add("Dạy vượt/thay: +" + extraPeriods + " tiết");
+        }
+        if (lateSummary.lateCount() > 0) {
+            noteParts.add(String.format("Đi muộn: %d lần (%d phút)",
+                    lateSummary.lateCount(), lateSummary.totalLateMinutes()));
+        }
+
+        // 12. Lưu Payroll ở trạng thái CALCULATING
         Payroll payroll = Payroll.builder()
                 .period(period)
                 .employee(employee)
@@ -227,6 +292,8 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
                 .snapshotContractSalary(contractSalary)
                 .snapshotStandardDays(standardDays)
                 .snapshotUnpaidLeaveDays(unpaidLeaveDays)
+                .snapshotLateCount(lateSummary.lateCount())
+                .snapshotLateMinutes(lateSummary.totalLateMinutes())
                 .snapshotTaxableIncome(taxResult.getTaxableBase())
                 .policyVersion(taxResult.getPolicyVersion())
                 .paidWorkDays(paidWorkDays)
@@ -235,16 +302,17 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
                 .totalDeductions(totalDeductions)
                 .netSalary(netSalary)
                 .status(PayrollStatus.CALCULATING)
-                .note(extraPeriods > 0
-                        ? String.format("Phân công TKB: %d tiết | Dạy vượt/thay: +%d tiết", assignedPeriodsInPeriod, extraPeriods)
-                        : (assignedPeriodsInPeriod > 0 ? String.format("Phân công TKB: %d tiết", assignedPeriodsInPeriod) : null))
+                .note(noteParts.isEmpty() ? null : String.join(" | ", noteParts))
                 .build();
         payroll = payrollRepository.save(payroll);
 
-        // 12. Lưu PayrollItems
+        // 13. Lưu PayrollItems
         List<PayrollItem> items = new ArrayList<>();
         items.add(item(payroll, PayrollItemType.BASE_SALARY,
                 "Lương cứng theo hợp đồng (100% mặc định)", baseSalary));
+        if (contractBonus.signum() > 0) {
+            items.add(item(payroll, PayrollItemType.OTHER_EARNING, contractBonusDesc, contractBonus));
+        }
         if (extraTeachingBonus.signum() > 0) {
             items.add(item(payroll, PayrollItemType.OVERTIME,
                     String.format("Thưởng dạy vượt phân công TKB / dạy thay (%d tiết)", extraPeriods),
@@ -265,6 +333,9 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
         if (tax.signum() > 0)
             items.add(item(payroll, PayrollItemType.TAX,
                     "Thuế TNCN (" + taxResult.getPolicyVersion() + " lũy tiến)", tax));
+        if (latePenalty.signum() > 0 && latePenaltyDesc != null) {
+            items.add(item(payroll, PayrollItemType.OTHER_DEDUCTION, latePenaltyDesc, latePenalty));
+        }
 
         payrollItemRepository.saveAll(items);
         payroll.setItems(items);
@@ -297,16 +368,17 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
                 .orElse(null);
 
         if (matchedSemester != null) {
+            // Chỉ tính theo TKB hiện tại (PUBLISHED) — không trộn TKB cũ (ARCHIVED) hoặc TKB dự kiến (DRAFT)
             List<TimetableEntry> entries = timetableEntryRepository
                     .findEntriesBySemesterAndStatus(matchedSemester.getId(), TimetableStatus.PUBLISHED);
-            if (entries.isEmpty()) {
-                entries = timetableEntryRepository.findEntriesBySemesterAndStatus(matchedSemester.getId(), null);
-            }
 
             List<TimetableEntry> teacherEntries = entries.stream()
-                    .filter(te -> te.getTeachingAssignment() != null
-                            && te.getTeachingAssignment().getTeacher() != null
-                            && te.getTeachingAssignment().getTeacher().getId().equals(teacherId))
+                    .filter(te -> {
+                        Employee effectiveTeacher = te.getSubstituteTeacher() != null
+                                ? te.getSubstituteTeacher()
+                                : (te.getTeachingAssignment() != null ? te.getTeachingAssignment().getTeacher() : null);
+                        return effectiveTeacher != null && effectiveTeacher.getId().equals(teacherId);
+                    })
                     .collect(Collectors.toList());
 
             if (!teacherEntries.isEmpty()) {
@@ -335,6 +407,73 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
                 .mapToDouble(a -> a.getWeeklyContactHours() != null ? a.getWeeklyContactHours() : 0.0)
                 .sum();
         return (int) Math.round(weeklyHours * 4.0);
+    }
+
+    private record LateAttendanceSummary(int lateCount, int totalLateMinutes) {}
+
+    /**
+     * Tổng hợp dữ liệu đi muộn trong kỳ [start, end] từ cả bảng tổng hợp công (AttendanceRecord - Camera AI/RawLog)
+     * và bảng chấm công trực tiếp (Attendance - nhập thủ công), khử trùng lặp theo từng ngày workDate.
+     */
+    private LateAttendanceSummary summarizeLateAttendance(Long employeeId, LocalDate start, LocalDate end) {
+        Map<LocalDate, Integer> lateMinutesByDate = new LinkedHashMap<>();
+
+        List<AttendanceRecord> records = attendanceRecordRepository
+                .findByEmployeeIdAndWorkDateBetween(employeeId, start, end);
+        if (records != null) {
+            for (AttendanceRecord r : records) {
+                if (r.getWorkDate() == null) continue;
+                int mins = r.getLateMinutes() != null ? Math.max(0, r.getLateMinutes()) : 0;
+                if (mins > 0 || r.getStatus() == AttendanceStatus.LATE) {
+                    lateMinutesByDate.merge(r.getWorkDate(), mins, Math::max);
+                }
+            }
+        }
+
+        List<Attendance> legacyAttendances = attendanceRepository
+                .findByEmployeeIdAndWorkDateBetween(employeeId, start, end);
+        if (legacyAttendances != null) {
+            for (Attendance a : legacyAttendances) {
+                if (a.getWorkDate() == null) continue;
+                int mins = a.getLateMinutes() != null ? Math.max(0, a.getLateMinutes()) : 0;
+                boolean isLate = mins > 0 || a.getStatus() == AttendanceStatus.LATE;
+                if (!isLate) continue;
+
+                // Nếu HR nhập tay trạng thái Đi trễ kèm giờ Check-in nhưng chưa có lateMinutes, suy ra từ ca làm việc
+                if (mins == 0 && a.getCheckIn() != null) {
+                    mins = inferLateMinutesFromShift(employeeId, a.getWorkDate(), a.getCheckIn());
+                }
+                lateMinutesByDate.merge(a.getWorkDate(), mins, Math::max);
+            }
+        }
+
+        int lateCount = lateMinutesByDate.size();
+        int totalLateMinutes = lateMinutesByDate.values().stream().mapToInt(Integer::intValue).sum();
+        return new LateAttendanceSummary(lateCount, totalLateMinutes);
+    }
+
+    private int inferLateMinutesFromShift(Long employeeId, LocalDate workDate, LocalDateTime checkIn) {
+        if (shiftAssignmentRepository == null) {
+            return 0;
+        }
+        return shiftAssignmentRepository.findApplicableAssignment(employeeId, workDate.getDayOfWeek(), workDate)
+                .map(EmployeeShiftAssignment::getShift)
+                .filter(s -> s != null && s.getStartTime() != null)
+                .map(Shift::getStartTime)
+                .map(startTime -> {
+                    LocalDateTime expectedStart = workDate.atTime(startTime);
+                    if (checkIn.isAfter(expectedStart)) {
+                        return (int) Math.max(0, Duration.between(expectedStart, checkIn).toMinutes());
+                    }
+                    return 0;
+                })
+                .orElse(0);
+    }
+
+    private String formatPlainVnd(BigDecimal amount) {
+        NumberFormat nf = NumberFormat.getInstance(Locale.forLanguageTag("vi-VN"));
+        nf.setMaximumFractionDigits(0);
+        return nf.format(amount != null ? amount : BigDecimal.ZERO);
     }
 
     private PayrollItem item(Payroll payroll, PayrollItemType type, String desc, BigDecimal amount) {
@@ -375,6 +514,8 @@ public class PayrollCalculationServiceImpl implements PayrollCalculationService 
                 .paidWorkDays(p.getPaidWorkDays())
                 .totalTeachingHours(p.getTotalTeachingHours())
                 .snapshotUnpaidLeaveDays(p.getSnapshotUnpaidLeaveDays())
+                .snapshotLateCount(p.getSnapshotLateCount())
+                .snapshotLateMinutes(p.getSnapshotLateMinutes())
                 .snapshotTaxableIncome(p.getSnapshotTaxableIncome())
                 .policyVersion(p.getPolicyVersion())
                 .grossSalary(p.getGrossSalary())

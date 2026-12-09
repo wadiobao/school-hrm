@@ -4,11 +4,14 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +37,7 @@ import com.kltn.school_hrm.module.scheduling.dto.response.TimetableResponse;
 import com.kltn.school_hrm.module.scheduling.entity.TimeSlot;
 import com.kltn.school_hrm.module.scheduling.entity.Timetable;
 import com.kltn.school_hrm.module.scheduling.entity.TimetableEntry;
+import com.kltn.school_hrm.module.scheduling.event.TimetableChangedEvent;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableEntryRepository;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableRepository;
 import com.kltn.school_hrm.module.scheduling.service.TimeSlotService;
@@ -41,8 +45,10 @@ import com.kltn.school_hrm.module.scheduling.service.TimetableEntryService;
 import com.kltn.school_hrm.module.scheduling.service.TimetableService;
 import com.kltn.school_hrm.module.scheduling.statemachine.TimetableStateMachine;
 import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
+import com.kltn.school_hrm.module.teaching.repository.TeachingAssignmentRepository;
 import com.kltn.school_hrm.shared.enums.Enums.PositionCode;
 import com.kltn.school_hrm.shared.enums.Enums.RoleCode;
+import com.kltn.school_hrm.shared.enums.Enums.TeachingAssignmentStatus;
 import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.shared.exception.custom.ResourceNotFoundException;
@@ -60,6 +66,8 @@ public class TimetableServiceImpl implements TimetableService {
 
     private final TimetableRepository timetableRepository;
     private final TimetableEntryRepository entryRepository;
+    private final TeachingAssignmentRepository teachingAssignmentRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final SchoolClassRepository schoolClassRepository;
     private final SemesterRepository semesterRepository;
     private final EmployeeRepository employeeRepository;
@@ -222,11 +230,13 @@ public class TimetableServiceImpl implements TimetableService {
 
         stateMachine.validateTransition(timetable.getStatus(), TimetableStatus.PUBLISHED);
 
-        // Lưu trữ (ARCHIVED) bản đang PUBLISHED trước đó của lớp này trong học kỳ
+        // Lưu trữ (ARCHIVED) bản đang PUBLISHED trước đó của lớp này trong học kỳ và thu thập GV cũ bị ảnh hưởng
+        Set<Long> teacherIds = new HashSet<>();
         Optional<Timetable> currentPublished = timetableRepository.findBySchoolClassIdAndSemesterIdAndStatus(
                 timetable.getSchoolClass().getId(), timetable.getSemester().getId(), TimetableStatus.PUBLISHED);
         currentPublished.ifPresent(prev -> {
             if (!prev.getId().equals(id)) {
+                collectTeacherIdsFromTimetable(prev.getId(), teacherIds);
                 prev.setStatus(TimetableStatus.ARCHIVED);
                 timetableRepository.save(prev);
             }
@@ -235,7 +245,135 @@ public class TimetableServiceImpl implements TimetableService {
         timetable.setStatus(TimetableStatus.PUBLISHED);
         timetable.setPublishedAt(LocalDateTime.now());
 
-        return mapToResponse(timetableRepository.save(timetable));
+        Timetable saved = timetableRepository.save(timetable);
+        syncClassAssignmentsOnPublish(saved, teacherIds);
+        timetableRepository.flush();
+
+        if (eventPublisher != null && saved.getSemester() != null) {
+            Set<Long> classIds = saved.getSchoolClass() != null
+                    ? Set.of(saved.getSchoolClass().getId())
+                    : Set.of();
+            eventPublisher.publishEvent(new TimetableChangedEvent(
+                    this,
+                    saved.getSemester().getId(),
+                    saved.getSemester().getName(),
+                    saved.getSemester().getStartDate(),
+                    saved.getSemester().getEndDate(),
+                    classIds,
+                    teacherIds,
+                    "PUBLISH"));
+        }
+
+        return mapToResponse(saved);
+    }
+
+    @Override
+    public int publishSemesterDrafts(Long semesterId) {
+        Semester semester = semesterRepository.findById(semesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy học kỳ với id: " + semesterId));
+
+        List<Timetable> drafts = timetableRepository.findBySemesterIdAndStatus(semesterId, TimetableStatus.DRAFT);
+        if (drafts.isEmpty()) {
+            throw new BusinessException("Không có Thời khóa biểu dự kiến (DRAFT) nào trong học kỳ này để chốt công bố.");
+        }
+
+        // Lấy phiên bản DRAFT mới nhất cho từng lớp
+        Map<Long, Timetable> latestDraftByClass = new HashMap<>();
+        for (Timetable d : drafts) {
+            if (d.getSchoolClass() == null) continue;
+            Long classId = d.getSchoolClass().getId();
+            Timetable current = latestDraftByClass.get(classId);
+            if (current == null || (d.getVersion() != null && (current.getVersion() == null || d.getVersion() > current.getVersion()))) {
+                latestDraftByClass.put(classId, d);
+            }
+        }
+
+        Set<Long> affectedClassIds = new HashSet<>();
+        Set<Long> affectedTeacherIds = new HashSet<>();
+        int publishedCount = 0;
+
+        for (Map.Entry<Long, Timetable> item : latestDraftByClass.entrySet()) {
+            Long classId = item.getKey();
+            Timetable draft = item.getValue();
+
+            // Lưu lại bản TKB đang áp dụng (PUBLISHED) thành ARCHIVED (TKB cũ) & thu thập GV cũ bị ảnh hưởng
+            List<Timetable> existingForClass = timetableRepository
+                    .findBySchoolClassIdAndSemesterIdOrderByVersionDesc(classId, semesterId);
+            for (Timetable oldTt : existingForClass) {
+                if (!oldTt.getId().equals(draft.getId()) && oldTt.getStatus() == TimetableStatus.PUBLISHED) {
+                    collectTeacherIdsFromTimetable(oldTt.getId(), affectedTeacherIds);
+                    oldTt.setStatus(TimetableStatus.ARCHIVED);
+                    timetableRepository.save(oldTt);
+                }
+            }
+
+            draft.setStatus(TimetableStatus.PUBLISHED);
+            draft.setPublishedAt(LocalDateTime.now());
+            Timetable saved = timetableRepository.save(draft);
+            publishedCount++;
+            affectedClassIds.add(classId);
+            syncClassAssignmentsOnPublish(saved, affectedTeacherIds);
+        }
+
+        timetableRepository.flush();
+
+        if (eventPublisher != null && publishedCount > 0) {
+            eventPublisher.publishEvent(new TimetableChangedEvent(
+                    this,
+                    semester.getId(),
+                    semester.getName(),
+                    semester.getStartDate(),
+                    semester.getEndDate(),
+                    affectedClassIds,
+                    affectedTeacherIds,
+                    "PUBLISH_DRAFTS"));
+        }
+
+        return publishedCount;
+    }
+
+    private void collectTeacherIdsFromTimetable(Long timetableId, Set<Long> target) {
+        for (TimetableEntry te : entryRepository.findByTimetableId(timetableId)) {
+            if (te.getSubstituteTeacher() != null) {
+                target.add(te.getSubstituteTeacher().getId());
+            } else if (te.getTeachingAssignment() != null && te.getTeachingAssignment().getTeacher() != null) {
+                target.add(te.getTeachingAssignment().getTeacher().getId());
+            }
+        }
+    }
+
+    private void syncClassAssignmentsOnPublish(Timetable publishedTimetable, Set<Long> affectedTeacherIds) {
+        List<TimetableEntry> entries = entryRepository.findByTimetableId(publishedTimetable.getId());
+        Set<Long> activeAssignmentIds = new HashSet<>();
+        for (TimetableEntry te : entries) {
+            if (te.getSubstituteTeacher() != null) {
+                affectedTeacherIds.add(te.getSubstituteTeacher().getId());
+            }
+            if (te.getTeachingAssignment() != null) {
+                TeachingAssignment ta = te.getTeachingAssignment();
+                activeAssignmentIds.add(ta.getId());
+                if (ta.getTeacher() != null) {
+                    affectedTeacherIds.add(ta.getTeacher().getId());
+                }
+                if (ta.getStatus() != TeachingAssignmentStatus.ACTIVE) {
+                    ta.setStatus(TeachingAssignmentStatus.ACTIVE);
+                    teachingAssignmentRepository.save(ta);
+                }
+            }
+        }
+        if (publishedTimetable.getSchoolClass() != null) {
+            List<TeachingAssignment> classAssignments = teachingAssignmentRepository
+                    .findBySchoolClassId(publishedTimetable.getSchoolClass().getId());
+            for (TeachingAssignment ta : classAssignments) {
+                if (ta.getStatus() == TeachingAssignmentStatus.ACTIVE && !activeAssignmentIds.contains(ta.getId())) {
+                    ta.setStatus(TeachingAssignmentStatus.TERMINATED);
+                    teachingAssignmentRepository.save(ta);
+                    if (ta.getTeacher() != null) {
+                        affectedTeacherIds.add(ta.getTeacher().getId());
+                    }
+                }
+            }
+        }
     }
 
     @Override
@@ -307,7 +445,8 @@ public class TimetableServiceImpl implements TimetableService {
 
     @Override
     @Transactional(readOnly = true)
-    public TeacherTimetableResponse getTeacherTimetable(Long semesterId, Long teacherId, Long departmentId) {
+    public TeacherTimetableResponse getTeacherTimetable(
+            Long semesterId, Long teacherId, Long departmentId, TimetableStatus requestedStatus) {
         Semester semester = semesterRepository.findById(semesterId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy học kỳ với id: " + semesterId));
 
@@ -382,11 +521,42 @@ public class TimetableServiceImpl implements TimetableService {
             targetTeachers = List.of(currentEmp);
         }
 
-        // 2. Lấy danh sách tiết học trong học kỳ này
-        List<TimetableEntry> entries = entryRepository.findEntriesBySemesterAndStatus(semesterId, TimetableStatus.PUBLISHED);
-        if (entries.isEmpty()) {
-            entries = entryRepository.findEntriesBySemesterAndStatus(semesterId, null);
+        // 2. Xác định trạng thái phiên bản cần hiển thị (TKB hiện tại / TKB dự kiến / TKB cũ)
+        List<Timetable> publishedList = timetableRepository.findBySemesterIdAndStatus(semesterId, TimetableStatus.PUBLISHED);
+        List<Timetable> draftList = timetableRepository.findBySemesterIdAndStatus(semesterId, TimetableStatus.DRAFT);
+        List<Timetable> archivedList = timetableRepository.findBySemesterIdAndStatus(semesterId, TimetableStatus.ARCHIVED);
+
+        TimetableStatus effectiveStatus;
+        if (requestedStatus != null) {
+            effectiveStatus = requestedStatus;
+        } else if (!publishedList.isEmpty()) {
+            effectiveStatus = TimetableStatus.PUBLISHED;
+        } else if (!draftList.isEmpty()) {
+            effectiveStatus = TimetableStatus.DRAFT;
+        } else if (!archivedList.isEmpty()) {
+            effectiveStatus = TimetableStatus.ARCHIVED;
+        } else {
+            effectiveStatus = TimetableStatus.PUBLISHED;
         }
+
+        List<TimetableEntry> rawEntries = entryRepository.findEntriesBySemesterAndStatus(semesterId, effectiveStatus);
+        // Nếu có nhiều phiên bản DRAFT hoặc ARCHIVED cùng lớp, chỉ lấy phiên bản mới nhất của mỗi lớp để tránh trùng tiết
+        Map<Long, Integer> latestVersionByClass = new HashMap<>();
+        for (TimetableEntry te : rawEntries) {
+            if (te.getTimetable() != null && te.getTimetable().getSchoolClass() != null) {
+                Long cid = te.getTimetable().getSchoolClass().getId();
+                int ver = te.getTimetable().getVersion() != null ? te.getTimetable().getVersion() : 0;
+                latestVersionByClass.merge(cid, ver, Math::max);
+            }
+        }
+        List<TimetableEntry> entries = rawEntries.stream()
+                .filter(te -> {
+                    if (te.getTimetable() == null || te.getTimetable().getSchoolClass() == null) return true;
+                    Long cid = te.getTimetable().getSchoolClass().getId();
+                    int ver = te.getTimetable().getVersion() != null ? te.getTimetable().getVersion() : 0;
+                    return ver == latestVersionByClass.getOrDefault(cid, ver);
+                })
+                .collect(Collectors.toList());
 
         // 3. Gom nhóm tiết học theo Giáo viên và theo Thứ trong tuần
         Map<Long, Map<Integer, List<TeacherPeriodItem>>> teacherScheduleMap = new HashMap<>();
@@ -464,6 +634,12 @@ public class TimetableServiceImpl implements TimetableService {
                 .departmentName(scopedDeptName)
                 .currentEmployeeId(currentEmployeeId)
                 .currentEmployeeName(currentEmployeeName)
+                .displayStatus(effectiveStatus.name())
+                .hasPublished(!publishedList.isEmpty())
+                .hasDraft(!draftList.isEmpty())
+                .hasArchived(!archivedList.isEmpty())
+                .draftCount(draftList.size())
+                .archivedCount(archivedList.size())
                 .rows(rows)
                 .build();
     }

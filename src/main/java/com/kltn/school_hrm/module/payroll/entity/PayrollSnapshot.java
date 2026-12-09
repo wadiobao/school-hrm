@@ -59,6 +59,12 @@ public class PayrollSnapshot extends BaseEntity {
     @Column(name = "snapshot_unpaid_leave_days", precision = 4, scale = 1)
     private BigDecimal snapshotUnpaidLeaveDays;
 
+    @Column(name = "snapshot_late_count")
+    private Integer snapshotLateCount;
+
+    @Column(name = "snapshot_late_minutes")
+    private Integer snapshotLateMinutes;
+
     @Column(name = "snapshot_taxable_income", precision = 15, scale = 2)
     private BigDecimal snapshotTaxableIncome;
 

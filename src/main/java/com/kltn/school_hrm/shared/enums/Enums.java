@@ -144,6 +144,18 @@ public class Enums {
 	}
 
 	@Getter
+	public enum LatePenaltyType {
+		PER_OCCURRENCE("Phạt theo mỗi lần (ngày) đi muộn"),
+		PER_MINUTE("Phạt theo mỗi phút đi muộn");
+
+		private final String label;
+
+		LatePenaltyType(String label) {
+			this.label = label;
+		}
+	}
+
+	@Getter
 	public enum Curriculum {
 		IB("International Baccalaureate"),
 		CAMBRIDGE("Cambridge International"),

@@ -30,5 +30,6 @@ public class AttendanceResponse {
     private AttendanceStatus status;
     private Integer lateMinutes;
     private Integer earlyLeaveMinutes;
+    private String scheduleWindowLabel;
 }
 

@@ -28,6 +28,7 @@ import com.kltn.school_hrm.module.scheduling.dto.response.TimetableMatrixRespons
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableResponse;
 import com.kltn.school_hrm.module.scheduling.service.TimetableImportService;
 import com.kltn.school_hrm.module.scheduling.service.TimetableService;
+import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -65,7 +66,7 @@ public class TimetableController {
             @RequestParam("file") MultipartFile file,
             @RequestParam("semesterId") Long semesterId,
             @RequestParam(defaultValue = "true") boolean overwrite,
-            @RequestParam(defaultValue = "true") boolean autoPublish) {
+            @RequestParam(defaultValue = "false") boolean autoPublish) {
         TimetableImportResultResponse result = timetableImportService.importTimetable(
                 file, semesterId, overwrite, autoPublish);
         if (!result.isSuccess()) {
@@ -123,9 +124,22 @@ public class TimetableController {
     public ResponseEntity<ApiResponse<TeacherTimetableResponse>> getTeacherMatrix(
             @RequestParam Long semesterId,
             @RequestParam(required = false) Long teacherId,
-            @RequestParam(required = false) Long departmentId) {
-        TeacherTimetableResponse response = timetableService.getTeacherTimetable(semesterId, teacherId, departmentId);
+            @RequestParam(required = false) Long departmentId,
+            @RequestParam(required = false) TimetableStatus status) {
+        TeacherTimetableResponse response = timetableService.getTeacherTimetable(semesterId, teacherId, departmentId, status);
         return ResponseEntity.ok(ApiResponse.success(response, "Lấy thời khóa biểu theo giáo viên thành công"));
+    }
+
+    /**
+     * Chốt & Công bố (PUBLISHED) toàn bộ bản Thời khóa biểu dự kiến (DRAFT) mới nhất trong học kỳ,
+     * đồng thời tự động lưu các bản TKB cũ sang trạng thái ARCHIVED.
+     */
+    @PostMapping("/publish-semester-drafts")
+    @PreAuthorize("@schedulingSecurity.canManageSchedule()")
+    public ResponseEntity<ApiResponse<Integer>> publishSemesterDrafts(@RequestParam Long semesterId) {
+        int count = timetableService.publishSemesterDrafts(semesterId);
+        return ResponseEntity.ok(ApiResponse.success(count,
+                String.format("Đã chốt và công bố %d bản Thời khóa biểu dự kiến thành TKB hiện tại (các bản cũ đã được lưu trữ).", count)));
     }
 
     @GetMapping("/published")

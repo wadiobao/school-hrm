@@ -26,4 +26,5 @@ public class TeacherWorkloadResponse {
     private Double yearlyDifference35Weeks;
     private String workloadStatus; // OVERLOAD, BALANCED, UNDERLOAD
     private String complianceNote; // Hợp lệ, Thiếu định mức, Vượt trần 200 tiết/năm (TT 21/2025)
+    private String dataSource; // TIMETABLE_PUBLISHED hoặc TEACHING_ASSIGNMENT
 }

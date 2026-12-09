@@ -18,6 +18,21 @@ import com.kltn.school_hrm.shared.enums.Enums.RoleCode;
 public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 	Optional<Employee> findByEmployeeCode(String employeeCode);
 	Optional<Employee> findByUserId(Long userId);
+	boolean existsByUserId(Long userId);
+
+	@Query("""
+		SELECT e FROM Employee e
+		LEFT JOIN FETCH e.department d
+		LEFT JOIN FETCH e.position p
+		WHERE d.id = :departmentId
+		  AND e.status = :status
+		  AND e.id <> :excludeEmployeeId
+		ORDER BY e.fullName ASC
+	""")
+	List<Employee> findColleaguesByDepartmentAndStatus(
+			@Param("departmentId") Long departmentId,
+			@Param("status") EmployeeStatus status,
+			@Param("excludeEmployeeId") Long excludeEmployeeId);
 
 	boolean existsByEmployeeCode(String employeeCode);
 
