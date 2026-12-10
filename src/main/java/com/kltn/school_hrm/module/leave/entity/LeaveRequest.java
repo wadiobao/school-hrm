@@ -2,6 +2,7 @@ package com.kltn.school_hrm.module.leave.entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.kltn.school_hrm.shared.entity.base.BaseEntity;
@@ -25,6 +26,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -79,6 +81,10 @@ public class LeaveRequest extends BaseEntity {
 
 	@OneToMany(mappedBy = "leaveRequest", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = false)
 	private List<LeaveApproval> approvals;
+
+	@OneToMany(mappedBy = "leaveRequest", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
+	@Builder.Default
+	private List<LeaveSubstituteAssignment> substituteAssignments = new ArrayList<>();
 
 	@Enumerated(EnumType.STRING)
 	@Column(length = 20)

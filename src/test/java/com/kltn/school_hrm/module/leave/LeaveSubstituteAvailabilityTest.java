@@ -34,10 +34,19 @@ import com.kltn.school_hrm.module.core.entity.Department;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.module.leave.dto.request.LeaveCreateRequest;
+import com.kltn.school_hrm.module.leave.dto.request.LeaveCreateRequest.SubstitutePeriodItem;
+import com.kltn.school_hrm.module.leave.dto.response.LeaveResponse;
 import com.kltn.school_hrm.module.leave.dto.response.SubstituteAvailabilityResponse;
 import com.kltn.school_hrm.module.leave.dto.response.SubstituteAvailabilityResponse.CandidateAvailability;
+import com.kltn.school_hrm.module.leave.dto.response.SubstituteAvailabilityResponse.ScheduledLessonItem;
 import com.kltn.school_hrm.module.leave.entity.LeaveRequest;
 import com.kltn.school_hrm.module.leave.repository.LeaveRequestRepository;
+import com.kltn.school_hrm.module.leave.repository.LeaveSubstituteAssignmentRepository;
+import com.kltn.school_hrm.module.payroll.dto.response.TaxPolicyResponse;
+import com.kltn.school_hrm.module.payroll.entity.TaxPolicy;
+import com.kltn.school_hrm.module.payroll.repository.TaxPolicyRepository;
+import com.kltn.school_hrm.module.payroll.service.implement.TaxPolicyServiceImpl;
+import com.kltn.school_hrm.shared.utils.EmployeeAccess;
 import com.kltn.school_hrm.module.leave.service.LeaveApprovalService;
 import com.kltn.school_hrm.module.leave.service.implement.LeaveRequestServiceImpl;
 import com.kltn.school_hrm.module.scheduling.entity.TimeSlot;
@@ -61,6 +70,8 @@ class LeaveSubstituteAvailabilityTest {
 
     @Mock
     private LeaveRequestRepository leaveRequestRepository;
+    @Mock
+    private LeaveSubstituteAssignmentRepository leaveSubstituteAssignmentRepository;
     @Mock
     private EmployeeRepository employeeRepository;
     @Mock
@@ -271,5 +282,114 @@ class LeaveSubstituteAvailabilityTest {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> leaveRequestService.createLeaveRequest(req));
         assertTrue(ex.getMessage().contains("xung đột lịch"));
+    }
+
+    @Test
+    void createLeaveRequest_allowsDifferentSubstitutesPerPeriodAndBlocksPeriodConflict() {
+        LocalDate monday = LocalDate.of(2025, 12, 15);
+
+        // Người xin nghỉ dạy Tiết 1 và Tiết 3 Thứ 2
+        // GV #2 (mathFreeOnPeriod1): bận Tiết 3, rảnh Tiết 1
+        // GV #3 (mathBusyOnPeriod1): bận Tiết 1, rảnh Tiết 3
+        // -> Không GV nào rảnh cả 2 tiết, nhưng phân công T1=#2 và T3=#3 phải HỢP LỆ!
+        when(employeeRepository.findById(1L)).thenReturn(Optional.of(requesterMath));
+        when(employeeRepository.findById(2L)).thenReturn(Optional.of(mathFreeOnPeriod1));
+        when(employeeRepository.findById(3L)).thenReturn(Optional.of(mathBusyOnPeriod1));
+        when(semesterRepository.findAll()).thenReturn(List.of(activeSemester));
+        when(employeeRepository.findColleaguesByDepartmentAndStatus(10L, EmployeeStatus.WORKING, 1L))
+                .thenReturn(List.of(mathFreeOnPeriod1, mathBusyOnPeriod1));
+        when(timetableEntryRepository.findEntriesBySemesterAndStatus(100L, TimetableStatus.PUBLISHED))
+                .thenReturn(List.of(
+                        buildEntry(requesterMath, "10A1", 1, slot1),
+                        buildEntry(requesterMath, "10A1", 1, slot3),
+                        buildEntry(mathFreeOnPeriod1, "10A2", 1, slot3),
+                        buildEntry(mathBusyOnPeriod1, "11A1", 1, slot1)
+                ));
+        when(leaveRequestRepository.existsOverlap(eq(1L), any(), eq(monday), eq(monday))).thenReturn(false);
+        when(leaveRequestRepository.findActiveOverlappingRange(any(), eq(monday), eq(monday), eq(null)))
+                .thenReturn(Collections.emptyList());
+        when(leaveSubstituteAssignmentRepository.findActiveInDateRange(any(), eq(monday), eq(monday), eq(null)))
+                .thenReturn(Collections.emptyList());
+        when(academicYearRepository.findFirstByStatus(AcademicStatus.ACTIVE)).thenReturn(Optional.empty());
+        when(leaveDayCalculator.calculate(monday, monday)).thenReturn(BigDecimal.ONE);
+        when(leaveRequestRepository.save(any(LeaveRequest.class))).thenAnswer(inv -> {
+            LeaveRequest saved = inv.getArgument(0);
+            saved.setId(555L);
+            return saved;
+        });
+
+        // 1. Kiểm tra API availability trả đủ candidateStatuses cho từng tiết
+        SubstituteAvailabilityResponse avail = leaveRequestService.getSubstituteAvailability(1L, monday, monday);
+        assertEquals(2, avail.getRequesterLessonsInRange().size());
+        ScheduledLessonItem lessonP1 = avail.getRequesterLessonsInRange().get(0);
+        ScheduledLessonItem lessonP3 = avail.getRequesterLessonsInRange().get(1);
+        assertTrue(lessonP1.getCandidateStatuses().stream().anyMatch(s -> s.getEmployeeId().equals(2L) && s.isAvailable()));
+        assertTrue(lessonP1.getCandidateStatuses().stream().anyMatch(s -> s.getEmployeeId().equals(3L) && !s.isAvailable()));
+        assertTrue(lessonP3.getCandidateStatuses().stream().anyMatch(s -> s.getEmployeeId().equals(3L) && s.isAvailable()));
+        assertTrue(lessonP3.getCandidateStatuses().stream().anyMatch(s -> s.getEmployeeId().equals(2L) && !s.isAvailable()));
+
+        // 2. Tạo đơn nghỉ phân công T1 -> #2 và T3 -> #3 thành công
+        LeaveCreateRequest validReq = LeaveCreateRequest.builder()
+                .employeeId(1L)
+                .leaveType(LeaveType.PERSONAL)
+                .startDate(monday)
+                .endDate(monday)
+                .compensationType(LeaveCompensationType.SUBSTITUTE)
+                .substituteAssignments(List.of(
+                        SubstitutePeriodItem.builder().teachingDate(monday).timeSlotId(slot1.getId()).periodNumber(1).substituteTeacherId(2L).build(),
+                        SubstitutePeriodItem.builder().teachingDate(monday).timeSlotId(slot3.getId()).periodNumber(3).substituteTeacherId(3L).build()
+                ))
+                .build();
+        LeaveResponse created = leaveRequestService.createLeaveRequest(validReq);
+        assertEquals(2, created.getSubstituteAssignments().size());
+        assertEquals(2L, created.getSubstituteAssignments().get(0).getSubstituteTeacherId());
+        assertEquals(3L, created.getSubstituteAssignments().get(1).getSubstituteTeacherId());
+
+        // 3. Nếu chọn sai GV bận ở T1 (#3) -> phải bị chặn
+        LeaveCreateRequest badReq = LeaveCreateRequest.builder()
+                .employeeId(1L)
+                .leaveType(LeaveType.PERSONAL)
+                .startDate(monday)
+                .endDate(monday)
+                .compensationType(LeaveCompensationType.SUBSTITUTE)
+                .substituteAssignments(List.of(
+                        SubstitutePeriodItem.builder().teachingDate(monday).timeSlotId(slot1.getId()).periodNumber(1).substituteTeacherId(3L).build(),
+                        SubstitutePeriodItem.builder().teachingDate(monday).timeSlotId(slot3.getId()).periodNumber(3).substituteTeacherId(3L).build()
+                ))
+                .build();
+        BusinessException conflictEx = assertThrows(BusinessException.class,
+                () -> leaveRequestService.createLeaveRequest(badReq));
+        assertTrue(conflictEx.getMessage().contains("không thể dạy thay"));
+    }
+
+    @Test
+    void employeeAccessIsSelfAndTaxPolicyLookupWorkSafely() {
+        EmployeeAccess access = new EmployeeAccess(employeeRepository);
+        when(employeeRepository.findByUserId(100L)).thenReturn(Optional.of(requesterMath));
+        assertTrue(access.isSelf(1L, 100L));
+        assertFalse(access.isSelf(2L, 100L));
+
+        TaxPolicyRepository taxRepo = org.mockito.Mockito.mock(TaxPolicyRepository.class);
+        TaxPolicyServiceImpl taxService = new TaxPolicyServiceImpl(taxRepo);
+        TaxPolicy pNew = TaxPolicy.builder()
+                .id(2L).code("TAX-VN-2026-V2").name("Thuế 2026 v2").version("v2")
+                .effectiveFrom(LocalDate.of(2026, 6, 1))
+                .personalDeduction(new BigDecimal("15500000"))
+                .dependentDeduction(new BigDecimal("6200000"))
+                .insuranceRate(new BigDecimal("0.105"))
+                .isActive(true)
+                .build();
+        TaxPolicy pOld = TaxPolicy.builder()
+                .id(1L).code("TAX-VN-2026").name("Thuế 2026").version("v1")
+                .effectiveFrom(LocalDate.of(2026, 1, 1))
+                .personalDeduction(new BigDecimal("15500000"))
+                .dependentDeduction(new BigDecimal("6200000"))
+                .insuranceRate(new BigDecimal("0.105"))
+                .isActive(true)
+                .build();
+        when(taxRepo.findActivePoliciesForDate(any(LocalDate.class))).thenReturn(List.of(pNew, pOld));
+
+        TaxPolicyResponse active = taxService.getCurrentPolicy(LocalDate.of(2026, 12, 1));
+        assertEquals("TAX-VN-2026-V2", active.getCode());
     }
 }

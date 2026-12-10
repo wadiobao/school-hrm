@@ -114,7 +114,7 @@
 
         <!-- Create Leave Request Modal -->
         <div class="modal fade" id="leaveModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
                         <h5 class="modal-title fw-bold"><i class="bi bi-calendar2-plus text-primary me-2"></i>Tạo đơn xin nghỉ phép</h5>
@@ -174,15 +174,15 @@
                                             </select>
                                         </div>
                                         <div class="col-md-7">
-                                            <label class="form-label small fw-semibold required mb-1">Chọn giáo viên dạy thay cùng khoa *</label>
+                                            <label class="form-label small fw-semibold mb-1">Tra cứu lịch TKB giáo viên cùng khoa (hoặc chọn chung)</label>
                                             <select id="leave-substituteTeacherId" class="form-select form-select-sm" onchange="onSubstituteTeacherSelected()">
-                                                <option value="">-- Chọn giáo viên dạy thay --</option>
+                                                <option value="">-- Chọn giáo viên để xem lịch rảnh --</option>
                                             </select>
                                         </div>
                                     </div>
 
-                                    <!-- Tóm tắt tiết cần bàn giao của người xin nghỉ -->
-                                    <div id="requester-lessons-box" class="mb-2 d-none"></div>
+                                    <!-- Bảng chi tiết từng tiết nghỉ & chọn GV dạy thay cho từng tiết -->
+                                    <div id="requester-lessons-box" class="mb-3 d-none"></div>
 
                                     <!-- Panel theo dõi lịch rảnh Thời khóa biểu của Giáo viên dạy thay -->
                                     <div id="substitute-schedule-panel" class="mt-2">
@@ -258,6 +258,7 @@
             let allLeaveRequests = [];
             let currentFilterStatus = 'ALL';
             let employeeList = [];
+            let perPeriodSubstitutes = {}; // key: `${date}|${timeSlotId}` -> employeeId (string)
             let currentSubAvailability = null;
 
             const DOW_SHORT_LABELS = { 1: 'T2', 2: 'T3', 3: 'T4', 4: 'T5', 5: 'T6', 6: 'T7', 7: 'CN' };
@@ -362,13 +363,11 @@
                     const deptLabel = currentSubAvailability.departmentName || 'Chưa phân bổ Khoa';
                     selDept.innerHTML = `<option value="${currentSubAvailability.departmentId || ''}">${deptLabel}</option>`;
 
-                    // 2. Hiển thị tóm tắt các tiết cần dạy thay của người xin nghỉ (nếu đã chọn ngày)
-                    renderRequesterLessonsSummary(currentSubAvailability, startDate, endDate);
-
-                    // 3. Đổ danh sách giáo viên dạy thay thuộc đúng Khoa đó
+                    // 2. Đổ danh sách giáo viên dạy thay thuộc đúng Khoa đó
                     const candidates = currentSubAvailability.candidates || [];
                     if (candidates.length === 0) {
                         selSub.innerHTML = `<option value="">-- Không có giáo viên khác đang làm việc trong ${deptLabel} --</option>`;
+                        renderRequesterLessonsSummary(currentSubAvailability, startDate, endDate);
                         panel.innerHTML = `<div class="alert alert-warning py-2 px-3 small mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Không tìm thấy giáo viên dạy thay khả dụng trong <strong>${deptLabel}</strong>. Bạn có thể chuyển sang phương án <strong>"Giáo viên tự dạy bù hôm khác"</strong>.</div>`;
                         updateSubmitButtonEligibility();
                         return;
@@ -388,13 +387,13 @@
                                     statusPrefix = '✓ ';
                                     statusSuffix = c.availabilityStatus === 'FREE_ON_TARGET_DAYS'
                                         ? `Rảnh cả ngày nghỉ (${freeDaysText})`
-                                        : `Trống tiết cần dạy (${freeDaysText})`;
+                                        : `Trống toàn bộ tiết cần dạy (${freeDaysText})`;
                                 } else if (c.availabilityStatus === 'ON_LEAVE') {
                                     statusPrefix = '✕ ';
                                     statusSuffix = 'Đang nghỉ phép trùng ngày';
                                 } else {
-                                    statusPrefix = '✕ ';
-                                    statusSuffix = `Trùng lịch TKB (${c.conflicts ? c.conflicts.length : 1} tiết)`;
+                                    statusPrefix = '⚠ ';
+                                    statusSuffix = `Trùng ${c.conflicts ? c.conflicts.length : 1} tiết (vẫn có thể dạy thay tiết rảnh)`;
                                 }
                             }
                             return `<option value="${c.employeeId}">${statusPrefix}${c.fullName} (${c.employeeCode}) — ${statusSuffix}</option>`;
@@ -409,11 +408,17 @@
                         selSub.value = firstEligible ? String(firstEligible.employeeId) : String(candidates[0].employeeId);
                     }
 
+                    // 3. Hiển thị bảng các tiết nghỉ & chọn giáo viên dạy thay từng tiết
+                    renderRequesterLessonsSummary(currentSubAvailability, startDate, endDate);
                     onSubstituteTeacherSelected();
                 } catch (e) {
                     console.error('Error loading substitute availability', e);
                     panel.innerHTML = '<div class="text-danger small">Không thể tải dữ liệu Thời khóa biểu của khoa.</div>';
                 }
+            }
+
+            function getLessonKey(lesson) {
+                return `${lesson.date}|${lesson.timeSlotId != null ? lesson.timeSlotId : lesson.periodNumber}`;
             }
 
             function renderRequesterLessonsSummary(avail, startDate, endDate) {
@@ -422,43 +427,195 @@
                 if (!startDate || !endDate || startDate > endDate) {
                     lessonsBox.classList.add('d-none');
                     lessonsBox.innerHTML = '';
+                    perPeriodSubstitutes = {};
                     return;
                 }
 
                 const lessons = avail.requesterLessonsInRange || [];
                 lessonsBox.classList.remove('d-none');
                 if (lessons.length === 0) {
+                    perPeriodSubstitutes = {};
                     lessonsBox.innerHTML = `
                         <div class="p-2 rounded bg-white border small text-muted">
                             <i class="bi bi-calendar2-check text-secondary me-1"></i>
-                            <strong>Tiết cần bàn giao (${formatDate(startDate)} → ${formatDate(endDate)}):</strong> Không có tiết dạy cố định trên Thời khóa biểu.
+                            <strong>Tiết cần bàn giao (${formatDate(startDate)} → ${formatDate(endDate)}):</strong> Không có tiết dạy cố định trên Thời khóa biểu. Hệ thống sẽ dùng giáo viên dạy thay được chọn ở ô phía trên.
                         </div>`;
+                    updateSubmitButtonEligibility();
                     return;
                 }
 
-                // Gom theo ngày để hiển thị gọn
-                const byDate = {};
-                lessons.forEach(item => {
-                    if (!byDate[item.date]) {
-                        byDate[item.date] = { dow: item.dayOfWeek, items: [] };
+                const preferredSubId = document.getElementById('leave-substituteTeacherId')?.value || '';
+                const nextMap = {};
+                lessons.forEach(lesson => {
+                    const key = getLessonKey(lesson);
+                    const statuses = lesson.candidateStatuses || [];
+                    const prevChoice = perPeriodSubstitutes[key];
+                    const prevValid = prevChoice && statuses.some(s => String(s.employeeId) === String(prevChoice) && s.available);
+                    if (prevValid) {
+                        nextMap[key] = String(prevChoice);
+                    } else {
+                        const prefValid = preferredSubId && statuses.some(s => String(s.employeeId) === String(preferredSubId) && s.available);
+                        if (prefValid) {
+                            nextMap[key] = String(preferredSubId);
+                        } else {
+                            const firstFree = statuses.find(s => s.available);
+                            nextMap[key] = firstFree ? String(firstFree.employeeId) : '';
+                        }
                     }
-                    byDate[item.date].items.push(item);
                 });
+                perPeriodSubstitutes = nextMap;
 
-                const badges = Object.entries(byDate).map(([dt, group]) => {
-                    const pList = group.items.map(i => `T${i.periodNumber} (${i.schoolClassName || i.subjectName || ''})`).join(', ');
-                    return `<span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle fw-normal me-1 mb-1">
-                                <strong>${DOW_FULL_LABELS[group.dow] || ''} (${formatDate(dt)}):</strong> ${pList}
-                            </span>`;
+                renderPerPeriodSubstituteTable(avail, lessons);
+            }
+
+            function renderPerPeriodSubstituteTable(avail, lessons) {
+                const lessonsBox = document.getElementById('requester-lessons-box');
+                if (!lessonsBox) return;
+
+                let assignedValidCount = 0;
+                const rowsHtml = lessons.map((lesson) => {
+                    const key = getLessonKey(lesson);
+                    const selectedId = perPeriodSubstitutes[key] || '';
+                    const statuses = lesson.candidateStatuses || [];
+                    const availableCount = statuses.filter(s => s.available).length;
+                    const matched = statuses.find(s => String(s.employeeId) === String(selectedId));
+
+                    let statusBadge = '<span class="badge bg-warning text-dark">Chưa chọn GV</span>';
+                    if (availableCount === 0) {
+                        statusBadge = '<span class="badge bg-danger">Không có GV rảnh</span>';
+                    } else if (matched && matched.available) {
+                        assignedValidCount++;
+                        statusBadge = `<span class="badge bg-success"><i class="bi bi-check-lg me-1"></i>${matched.reason || 'Hợp lệ'}</span>`;
+                    } else if (matched && !matched.available) {
+                        statusBadge = `<span class="badge bg-danger"><i class="bi bi-x-circle me-1"></i>${matched.reason || 'Xung đột'}</span>`;
+                    }
+
+                    const optionsHtml = '<option value="">-- Chọn GV dạy thay tiết này --</option>' +
+                        statuses.map(s => {
+                            const prefix = s.available ? '✓ ' : '✕ ';
+                            const disabledAttr = s.available ? '' : 'disabled';
+                            const selAttr = String(s.employeeId) === String(selectedId) ? 'selected' : '';
+                            return `<option value="${s.employeeId}" ${disabledAttr} ${selAttr}>${prefix}${s.fullName} (${s.employeeCode}) — ${s.reason || ''}</option>`;
+                        }).join('');
+
+                    const sessionBadge = lesson.session === 'AFTERNOON'
+                        ? '<span class="badge bg-warning bg-opacity-25 text-dark border ms-1">Chiều</span>'
+                        : '<span class="badge bg-info bg-opacity-25 text-dark border ms-1">Sáng</span>';
+
+                    return `
+                        <tr class="${matched && matched.available ? '' : 'table-warning bg-opacity-25'}">
+                            <td class="text-nowrap">
+                                <div class="fw-semibold text-dark">${DOW_FULL_LABELS[lesson.dayOfWeek] || ''}</div>
+                                <small class="text-muted">${formatDate(lesson.date)}</small>
+                            </td>
+                            <td class="text-nowrap">
+                                <span class="fw-bold text-primary">Tiết ${lesson.periodNumber || '?'}</span>${sessionBadge}
+                                <div class="text-muted" style="font-size:0.74rem;">${lesson.timeSlotRange || ''}</div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold">${lesson.schoolClassName || '--'}</div>
+                                <small class="text-muted">${lesson.subjectName || '--'}</small>
+                            </td>
+                            <td style="min-width: 260px;">
+                                <select class="form-select form-select-sm" onchange="onPerPeriodSubstituteChanged('${key}', this.value)">
+                                    ${optionsHtml}
+                                </select>
+                            </td>
+                            <td class="text-center text-nowrap">
+                                ${statusBadge}
+                                <div class="text-muted" style="font-size:0.7rem;">${availableCount}/${statuses.length} GV rảnh</div>
+                            </td>
+                        </tr>`;
                 }).join('');
 
+                const allCovered = assignedValidCount === lessons.length;
+                const progressBadge = allCovered
+                    ? `<span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>Đã đủ ${assignedValidCount}/${lessons.length} tiết</span>`
+                    : `<span class="badge bg-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>Mới đủ ${assignedValidCount}/${lessons.length} tiết</span>`;
+
                 lessonsBox.innerHTML = `
-                    <div class="p-2 rounded bg-white border small">
-                        <div class="fw-semibold text-dark mb-1">
-                            <i class="bi bi-journal-bookmark-fill text-primary me-1"></i>Các tiết của ${avail.requesterName} cần dạy thay (${lessons.length} tiết):
+                    <div class="p-3 rounded-3 bg-white border shadow-sm">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div class="fw-bold text-dark small">
+                                <i class="bi bi-journal-bookmark-fill text-primary me-1"></i>
+                                Danh sách tiết nghỉ của ${avail.requesterName} (${lessons.length} tiết) — Chọn GV dạy thay cho từng tiết *
+                                <span class="ms-2">${progressBadge}</span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="applySelectedSubstituteToFreeLessons()" title="Gán giáo viên đang chọn ở ô trên cho tất cả các tiết họ rảnh">
+                                    <i class="bi bi-person-plus me-1"></i>Gán GV đang xem cho tiết rảnh
+                                </button>
+                                <button type="button" class="btn btn-outline-success btn-sm py-0 px-2" onclick="autoFillFreeSubstitutes()" title="Tự động điền giáo viên rảnh phù hợp cho các tiết còn trống">
+                                    <i class="bi bi-magic me-1"></i>Tự động gợi ý
+                                </button>
+                            </div>
                         </div>
-                        <div>${badges}</div>
+                        <div class="table-responsive" style="max-height: 290px; overflow-y: auto;">
+                            <table class="table table-sm table-bordered align-middle mb-0" style="font-size: 0.82rem;">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>Ngày / Thứ</th>
+                                        <th>Tiết &amp; Khung giờ</th>
+                                        <th>Lớp / Môn</th>
+                                        <th>Giáo viên dạy thay (Cùng khoa) *</th>
+                                        <th class="text-center">Kiểm tra</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${rowsHtml}</tbody>
+                            </table>
+                        </div>
                     </div>`;
+
+                updateSubmitButtonEligibility();
+            }
+
+            function onPerPeriodSubstituteChanged(lessonKey, teacherId) {
+                perPeriodSubstitutes[lessonKey] = teacherId || '';
+                if (teacherId) {
+                    const selSub = document.getElementById('leave-substituteTeacherId');
+                    if (selSub && selSub.value !== String(teacherId)) {
+                        selSub.value = String(teacherId);
+                        onSubstituteTeacherSelected();
+                    }
+                }
+                if (currentSubAvailability && currentSubAvailability.requesterLessonsInRange) {
+                    renderPerPeriodSubstituteTable(currentSubAvailability, currentSubAvailability.requesterLessonsInRange);
+                }
+            }
+
+            function applySelectedSubstituteToFreeLessons() {
+                if (!currentSubAvailability || !currentSubAvailability.requesterLessonsInRange) return;
+                const selectedId = document.getElementById('leave-substituteTeacherId')?.value;
+                if (!selectedId) {
+                    showAlert('Vui lòng chọn một giáo viên ở ô phía trên trước!', 'warning');
+                    return;
+                }
+                let applied = 0;
+                currentSubAvailability.requesterLessonsInRange.forEach(lesson => {
+                    const key = getLessonKey(lesson);
+                    const matched = (lesson.candidateStatuses || []).find(s => String(s.employeeId) === String(selectedId) && s.available);
+                    if (matched) {
+                        perPeriodSubstitutes[key] = String(selectedId);
+                        applied++;
+                    }
+                });
+                renderPerPeriodSubstituteTable(currentSubAvailability, currentSubAvailability.requesterLessonsInRange);
+                if (applied > 0) {
+                    showAlert(`Đã gán giáo viên cho ${applied} tiết trống lịch.`, 'success');
+                } else {
+                    showAlert('Giáo viên này đang bận ở toàn bộ các tiết cần dạy thay.', 'warning');
+                }
+            }
+
+            function autoFillFreeSubstitutes() {
+                if (!currentSubAvailability || !currentSubAvailability.requesterLessonsInRange) return;
+                currentSubAvailability.requesterLessonsInRange.forEach(lesson => {
+                    const key = getLessonKey(lesson);
+                    const firstFree = (lesson.candidateStatuses || []).find(s => s.available);
+                    perPeriodSubstitutes[key] = firstFree ? String(firstFree.employeeId) : '';
+                });
+                renderPerPeriodSubstituteTable(currentSubAvailability, currentSubAvailability.requesterLessonsInRange);
+                showAlert('Đã tự động phân bổ giáo viên rảnh cho các tiết nghỉ!', 'info');
             }
 
             function onSubstituteTeacherSelected() {
@@ -587,11 +744,25 @@
                     return;
                 }
 
-                const selectedId = document.getElementById('leave-substituteTeacherId').value;
                 const startDate = document.getElementById('leave-startDate').value;
                 const endDate = document.getElementById('leave-endDate').value;
                 const hasDateRange = Boolean(startDate && endDate && startDate <= endDate);
 
+                // Nếu có danh sách tiết nghỉ cụ thể -> kiểm tra từng tiết đều có GV hợp lệ (không bị trùng lịch)
+                const lessons = (currentSubAvailability && currentSubAvailability.requesterLessonsInRange) || [];
+                if (hasDateRange && lessons.length > 0) {
+                    const allValid = lessons.every(lesson => {
+                        const key = getLessonKey(lesson);
+                        const chosenId = perPeriodSubstitutes[key];
+                        if (!chosenId) return false;
+                        return (lesson.candidateStatuses || []).some(s => String(s.employeeId) === String(chosenId) && s.available);
+                    });
+                    submitBtn.disabled = !allValid;
+                    return;
+                }
+
+                // Fallback khi không có tiết dạy cố định trên TKB: kiểm tra theo 1 GV chung
+                const selectedId = document.getElementById('leave-substituteTeacherId').value;
                 if (hasDateRange && currentSubAvailability && selectedId) {
                     const cand = (currentSubAvailability.candidates || []).find(c => String(c.employeeId) === String(selectedId));
                     if (cand && !cand.eligible) {
@@ -689,9 +860,18 @@
                             <td>
                                 ${req.compensationType === 'MAKEUP_OTHER_DAY'
                                     ? `<span class="badge bg-success bg-opacity-10 text-success border border-success-subtle"><i class="bi bi-calendar-check me-1"></i>Dạy bù: ${formatDate(req.makeupDate)}</span>${req.makeupNote ? `<div class="small text-muted mt-1">${req.makeupNote}</div>` : ''}`
-                                    : (req.substituteTeacherName
-                                        ? `<span class="badge bg-info bg-opacity-10 text-dark border"><i class="bi bi-person-check me-1"></i>GV dạy thay: ${req.substituteTeacherName}</span>`
-                                        : '<span class="text-muted small">Chưa rõ</span>')}
+                                    : (req.substituteAssignments && req.substituteAssignments.length > 0
+                                        ? `<div class="d-flex flex-column gap-1">
+                                               ${req.substituteAssignments.map(sa => `
+                                                   <div class="small">
+                                                       <span class="badge bg-info bg-opacity-10 text-dark border fw-normal">
+                                                           <strong>${formatDate(sa.teachingDate)} T${sa.periodNumber || '?'}</strong>${sa.schoolClassName ? ' (' + sa.schoolClassName + ')' : ''}: ${sa.substituteTeacherName || 'N/A'}
+                                                       </span>
+                                                   </div>`).join('')}
+                                           </div>`
+                                        : (req.substituteTeacherName
+                                            ? `<span class="badge bg-info bg-opacity-10 text-dark border"><i class="bi bi-person-check me-1"></i>GV dạy thay: ${req.substituteTeacherName}</span>`
+                                            : '<span class="text-muted small">Chưa rõ</span>'))}
                             </td>
                             <td>${statusBadge}</td>
                             <td class="text-end pe-4">
@@ -713,6 +893,7 @@
 
             async function openCreateLeaveModal() {
                 document.getElementById('leaveForm').reset();
+                perPeriodSubstitutes = {};
                 document.getElementById('leave-compensationType').value = 'SUBSTITUTE';
                 onCompensationTypeChanged();
                 const user = getCurrentUser();
@@ -737,6 +918,35 @@
                 const makeupDateVal = document.getElementById('leave-makeupDate').value;
                 const makeupNoteVal = document.getElementById('leave-makeupNote').value.trim();
 
+                const lessons = (currentSubAvailability && currentSubAvailability.requesterLessonsInRange) || [];
+                let substituteAssignments = null;
+                let primarySubId = compType === 'SUBSTITUTE' && subIdVal ? parseInt(subIdVal) : null;
+
+                if (compType === 'SUBSTITUTE' && lessons.length > 0) {
+                    substituteAssignments = [];
+                    for (const lesson of lessons) {
+                        const key = getLessonKey(lesson);
+                        const chosenId = perPeriodSubstitutes[key];
+                        if (!chosenId) {
+                            showAlert(`Vui lòng chọn giáo viên dạy thay cho Tiết ${lesson.periodNumber} ngày ${formatDate(lesson.date)} (${lesson.schoolClassName || ''})!`, 'warning');
+                            return;
+                        }
+                        const status = (lesson.candidateStatuses || []).find(s => String(s.employeeId) === String(chosenId));
+                        if (status && !status.available) {
+                            showAlert(`Giáo viên ${status.fullName} không thể dạy thay Tiết ${lesson.periodNumber} ngày ${formatDate(lesson.date)}: ${status.reason}!`, 'danger');
+                            return;
+                        }
+                        substituteAssignments.push({
+                            teachingDate: lesson.date,
+                            timeSlotId: lesson.timeSlotId,
+                            periodNumber: lesson.periodNumber,
+                            teachingAssignmentId: lesson.teachingAssignmentId || null,
+                            substituteTeacherId: parseInt(chosenId)
+                        });
+                    }
+                    primarySubId = substituteAssignments[0].substituteTeacherId;
+                }
+
                 const payload = {
                     employeeId: parseInt(document.getElementById('leave-employeeId').value),
                     leaveType: document.getElementById('leave-type').value,
@@ -744,7 +954,8 @@
                     endDate: document.getElementById('leave-endDate').value,
                     reason: document.getElementById('leave-reason').value.trim(),
                     compensationType: compType,
-                    substituteTeacherId: compType === 'SUBSTITUTE' && subIdVal ? parseInt(subIdVal) : null,
+                    substituteTeacherId: compType === 'SUBSTITUTE' ? primarySubId : null,
+                    substituteAssignments: compType === 'SUBSTITUTE' ? substituteAssignments : null,
                     makeupDate: compType === 'MAKEUP_OTHER_DAY' && makeupDateVal ? makeupDateVal : null,
                     makeupNote: compType === 'MAKEUP_OTHER_DAY' ? makeupNoteVal : null
                 };
@@ -753,7 +964,7 @@
                     showAlert('Vui lòng điền đủ các trường bắt buộc (*)', 'warning');
                     return;
                 }
-                if (compType === 'SUBSTITUTE') {
+                if (compType === 'SUBSTITUTE' && (!substituteAssignments || substituteAssignments.length === 0)) {
                     if (!payload.substituteTeacherId) {
                         showAlert('Bắt buộc phải chọn Giáo viên dạy thay trong cùng Khoa / Bộ môn!', 'warning');
                         return;

@@ -82,20 +82,23 @@ public class AttendanceController {
         return ResponseEntity.ok(ApiResponse.success(attendanceService.getAttendanceById(id), "Lấy thông tin chấm công thành công"));
     }
 
-    /** GET /api/v1/attendances — Lấy danh sách tất cả chấm công */
+    /** GET /api/v1/attendances — Lấy danh sách tất cả chấm công (Chỉ Admin/BGH/HR) */
     @GetMapping
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<List<AttendanceResponse>>> getAllAttendances() {
         return ResponseEntity.ok(ApiResponse.success(attendanceService.getAllAttendances(), "Lấy danh sách chấm công thành công"));
     }
 
     /** GET /api/v1/attendances/employee/{employeeId} — Lấy lịch sử chấm công của nhân viên */
     @GetMapping("/employee/{employeeId}")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS') or @employeeAccess.isSelf(#employeeId, principal.userId())")
     public ResponseEntity<ApiResponse<List<AttendanceResponse>>> getAttendancesByEmployeeId(@PathVariable Long employeeId) {
         return ResponseEntity.ok(ApiResponse.success(attendanceService.getAttendancesByEmployeeId(employeeId), "Lấy danh sách chấm công của nhân viên thành công"));
     }
 
-    /** GET /api/v1/attendances/date — Lấy danh sách chấm công theo ngày hoặc khoảng ngày làm việc */
+    /** GET /api/v1/attendances/date — Lấy danh sách chấm công theo ngày hoặc khoảng ngày làm việc (Chỉ Admin/BGH/HR) */
     @GetMapping("/date")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<ApiResponse<List<AttendanceResponse>>> getAttendancesByDate(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate workDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

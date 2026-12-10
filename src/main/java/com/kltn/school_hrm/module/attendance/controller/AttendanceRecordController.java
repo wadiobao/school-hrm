@@ -48,8 +48,10 @@ public class AttendanceRecordController {
 
     /**
      * GET /api/attendance-records?from=2026-09-01&to=2026-09-30
+     * Chỉ Admin (SUPER_ADMIN), Ban Giám hiệu (BOARD_OF_DIRECTORS) và HR (HR_MANAGER) được xem danh sách chấm công tổng.
      */
     @GetMapping("/api/attendance-records")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<List<AttendanceRecordResponse>> getByDateRange(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
@@ -58,8 +60,10 @@ public class AttendanceRecordController {
 
     /**
      * GET /api/employees/{employeeId}/attendance-records
+     * Admin/BGH/HR xem được mọi nhân viên; các vai trò khác chỉ xem được bản ghi chấm công của chính mình.
      */
     @GetMapping("/api/employees/{employeeId}/attendance-records")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS') or @employeeAccess.isSelf(#employeeId, principal.userId())")
     public ResponseEntity<List<AttendanceRecordResponse>> getByEmployee(
             @PathVariable Long employeeId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -97,8 +101,10 @@ public class AttendanceRecordController {
 
     /**
      * Xuất báo cáo tổng hợp chấm công ra file Excel (.xlsx).
+     * Chỉ Admin, Ban Giám hiệu và HR mới được xuất danh sách chấm công tổng.
      */
     @PostMapping("/api/attendance-records/export-excel")
+    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
     public ResponseEntity<byte[]> exportSummaryExcel(@RequestBody AttendanceSummaryExportRequest request) {
         byte[] content = excelExportService.exportSummaryExcel(request);
         String from = (request != null && request.getFromDate() != null)

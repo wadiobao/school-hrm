@@ -1,6 +1,7 @@
 package com.kltn.school_hrm.module.leave.dto.request;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import com.kltn.school_hrm.shared.enums.Enums.LeaveCompensationType;
 import com.kltn.school_hrm.shared.enums.Enums.LeaveType;
@@ -34,7 +35,22 @@ public class LeaveCreateRequest {
 
     private Long substituteTeacherId;
 
+    /** Phân công giáo viên dạy thay chi tiết theo từng tiết học cụ thể trong khoảng ngày nghỉ */
+    private List<SubstitutePeriodItem> substituteAssignments;
+
     private LocalDate makeupDate;
 
     private String makeupNote;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class SubstitutePeriodItem {
+        private LocalDate teachingDate;
+        private Long timeSlotId;
+        private Integer periodNumber;
+        private Long teachingAssignmentId;
+        private Long substituteTeacherId;
+    }
 }

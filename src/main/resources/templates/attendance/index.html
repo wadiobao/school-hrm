@@ -10,7 +10,7 @@
         <ul class="nav nav-pills mb-4 gap-2" id="attendanceTabs" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active px-4 py-2 fw-semibold" id="records-tab" data-bs-toggle="pill" data-bs-target="#records-pane" type="button" role="tab">
-                    <i class="bi bi-bar-chart-line-fill me-2"></i> Bảng tổng hợp & Báo cáo công
+                    <i class="bi bi-bar-chart-line-fill me-2"></i> <span id="records-tab-label">Bảng tổng hợp &amp; Báo cáo công</span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -93,7 +93,7 @@
                                 <label class="form-label small text-muted mb-1">Đến ngày</label>
                                 <input type="date" id="record-toDate" class="form-control form-control-sm" onchange="loadAttendanceRecords()">
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3" id="rec-filter-keyword-col" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
                                 <label class="form-label small text-muted mb-1">Tìm kiếm nhân sự</label>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
@@ -101,13 +101,13 @@
                                            placeholder="Tên hoặc Mã NV..." oninput="renderAttendanceRecords()">
                                 </div>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3" id="rec-filter-dept-col" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
                                 <label class="form-label small text-muted mb-1">Phòng ban / Bộ môn</label>
                                 <select id="filter-rec-department" class="form-select form-select-sm" onchange="renderAttendanceRecords()">
                                     <option value="">-- Tất cả phòng ban --</option>
                                 </select>
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-md-2" id="rec-filter-pos-col" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
                                 <label class="form-label small text-muted mb-1">Chức vụ</label>
                                 <select id="filter-rec-position" class="form-select form-select-sm" onchange="renderAttendanceRecords()">
                                     <option value="">-- Tất cả chức vụ --</option>
@@ -161,7 +161,7 @@
                         <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
                             <span id="records-filter-summary">Đang tải dữ liệu...</span>
                             <div class="d-flex flex-wrap align-items-center gap-2">
-                                <div class="btn-group btn-group-sm" role="group" aria-label="Chế độ xem bảng công">
+                                <div class="btn-group btn-group-sm" id="rec-view-mode-group" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" role="group" aria-label="Chế độ xem bảng công">
                                     <button type="button" class="btn btn-outline-primary active" id="btn-rec-mode-summary" onclick="switchRecordViewMode('SUMMARY')">
                                         <i class="bi bi-people-fill me-1"></i>Tổng hợp theo nhân sự (Báo cáo)
                                     </button>
@@ -169,7 +169,7 @@
                                         <i class="bi bi-list-ul me-1"></i>Chi tiết từng ngày
                                     </button>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-success" onclick="exportAttendanceSummaryExcel()" title="Xuất báo cáo tổng hợp chấm công ra file Excel (.xlsx)">
+                                <button type="button" class="btn btn-sm btn-success" id="btn-export-att-excel" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="exportAttendanceSummaryExcel()" title="Xuất báo cáo tổng hợp chấm công ra file Excel (.xlsx)">
                                     <i class="bi bi-file-earmark-excel me-1"></i>Xuất báo cáo Excel (.xlsx)
                                 </button>
                             </div>
@@ -360,7 +360,7 @@
                                            placeholder="Tên hoặc Mã NV..." oninput="renderLegacyAttendances()">
                                 </div>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
                                 <label class="form-label small text-muted mb-1">Phòng ban / Bộ môn</label>
                                 <select id="filter-leg-department" class="form-select form-select-sm" onchange="renderLegacyAttendances()">
                                     <option value="">-- Tất cả phòng ban --</option>
@@ -971,11 +971,23 @@
             let cachedRecords = [];
             let cachedLegacyAttendances = [];
             let cachedFaceLogs = [];
+            let canViewTotalAttendance = false;
 
             document.addEventListener('DOMContentLoaded', async () => {
+                canViewTotalAttendance = hasRole('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS');
+                if (!canViewTotalAttendance) {
+                    recordViewMode = 'DAILY';
+                    const tabLabel = document.getElementById('records-tab-label');
+                    if (tabLabel) tabLabel.textContent = 'Chấm công của tôi';
+                    const totalLabel = document.getElementById('stat-rec-total-label');
+                    if (totalLabel) totalLabel.textContent = 'Tổng ngày công';
+                }
+
                 setRecordToday();
                 setLegacyToday();
-                await Promise.all([loadEmployees(), loadDepartments(), loadPositions()]);
+                if (canViewTotalAttendance) {
+                    await Promise.all([loadEmployees(), loadDepartments(), loadPositions()]);
+                }
                 loadAttendanceRecords();
             });
 
@@ -1163,7 +1175,18 @@
                 tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Đang tải bảng công...</td></tr>';
 
                 try {
-                    const res = await fetchApi(`/api/attendance-records?from=${from}&to=${to}`);
+                    let res;
+                    if (canViewTotalAttendance) {
+                        res = await fetchApi(`/api/attendance-records?from=${from}&to=${to}`);
+                    } else {
+                        const user = getCurrentUser();
+                        if (!user || !user.employeeId) {
+                            cachedRecords = [];
+                            renderAttendanceRecords();
+                            return;
+                        }
+                        res = await fetchApi(`/api/employees/${user.employeeId}/attendance-records?from=${from}&to=${to}`);
+                    }
                     cachedRecords = Array.isArray(res) ? res : (res.data || []);
                     renderAttendanceRecords();
                 } catch (e) {
@@ -1208,7 +1231,11 @@
             let lastRenderedSummaryRows = [];
 
             function switchRecordViewMode(mode) {
-                recordViewMode = (mode === 'DAILY') ? 'DAILY' : 'SUMMARY';
+                if (!canViewTotalAttendance) {
+                    recordViewMode = 'DAILY';
+                } else {
+                    recordViewMode = (mode === 'DAILY') ? 'DAILY' : 'SUMMARY';
+                }
                 const btnSum = document.getElementById('btn-rec-mode-summary');
                 const btnDay = document.getElementById('btn-rec-mode-daily');
                 if (btnSum) btnSum.classList.toggle('active', recordViewMode === 'SUMMARY');
@@ -2180,11 +2207,25 @@
                 tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Đang tải dữ liệu...</td></tr>';
 
                 try {
-                    const url = (fromDate === toDate)
-                        ? `/api/v1/attendances/date?workDate=${fromDate}`
-                        : `/api/v1/attendances/date?from=${fromDate}&to=${toDate}`;
-                    const res = await fetchApi(url);
-                    cachedLegacyAttendances = (res && res.data) ? res.data : [];
+                    let list = [];
+                    if (canViewTotalAttendance) {
+                        const url = (fromDate === toDate)
+                            ? `/api/v1/attendances/date?workDate=${fromDate}`
+                            : `/api/v1/attendances/date?from=${fromDate}&to=${toDate}`;
+                        const res = await fetchApi(url);
+                        list = (res && res.data) ? res.data : [];
+                    } else {
+                        const user = getCurrentUser();
+                        if (user && user.employeeId) {
+                            const res = await fetchApi(`/api/v1/attendances/employee/${user.employeeId}`);
+                            const own = (res && res.data) ? res.data : [];
+                            list = own.filter(att => {
+                                const wd = att.workDate || '';
+                                return (!fromDate || wd >= fromDate) && (!toDate || wd <= toDate);
+                            });
+                        }
+                    }
+                    cachedLegacyAttendances = list;
                     renderLegacyAttendances();
                 } catch (e) {
                     console.error('Error loading attendances', e);

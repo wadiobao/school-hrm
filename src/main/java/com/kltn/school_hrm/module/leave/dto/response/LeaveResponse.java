@@ -32,6 +32,7 @@ public class LeaveResponse {
     private LeaveCompensationType compensationType;
     private Long substituteTeacherId;
     private String substituteTeacherName;
+    private List<SubstituteAssignmentResponse> substituteAssignments;
     private LocalDate makeupDate;
     private String makeupNote;
     private List<Long> approverId;
@@ -43,6 +44,23 @@ public class LeaveResponse {
     private String currentLevelName;
     private List<ApprovalStepResponse> approvalSteps;
     private List<ApprovalActionResponse> approvalActions;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class SubstituteAssignmentResponse {
+        private LocalDate teachingDate;
+        private Integer dayOfWeek;
+        private Long timeSlotId;
+        private Integer periodNumber;
+        private String timeSlotRange;
+        private String schoolClassName;
+        private String subjectName;
+        private Long substituteTeacherId;
+        private String substituteTeacherName;
+        private String substituteTeacherCode;
+    }
 }
 
 

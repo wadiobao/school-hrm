@@ -65,6 +65,11 @@
                                 <i class="bi bi-cash-stack"></i> Tiền lương
                             </a>
                         </li>
+                        <li class="nav-item" data-roles="SUPER_ADMIN">
+                            <a class="nav-link" href="/payroll?tab=tax" id="sidebar-tax-config-link">
+                                <i class="bi bi-sliders"></i> Cấu hình Thuế TNCN
+                            </a>
+                        </li>
                         <li class="nav-item" data-roles="SUPER_ADMIN,BOARD_OF_DIRECTORS,HEAD_OF_DEPARTMENT,TEACHER">
                             <a class="nav-link" th:classappend="${pageTitle == 'Quản lý Giảng dạy'} ? 'active' : ''" href="/teaching">
                                 <i class="bi bi-journal-bookmark-fill"></i> Giảng dạy

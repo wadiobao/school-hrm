@@ -164,7 +164,8 @@ public class TaxPolicyServiceImpl implements TaxPolicyService {
     @Override
     public TaxPolicy getActivePolicyEntity(LocalDate targetDate) {
         LocalDate date = (targetDate != null) ? targetDate : LocalDate.now();
-        return taxPolicyRepository.findActivePolicyForDate(date)
+        return taxPolicyRepository.findActivePoliciesForDate(date).stream()
+                .findFirst()
                 .or(taxPolicyRepository::findFirstByIsActiveTrueOrderByEffectiveFromDesc)
                 .orElseGet(this::createAndSaveDefault2026Policy);
     }

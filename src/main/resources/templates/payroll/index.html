@@ -18,6 +18,11 @@
                     <i class="bi bi-wallet2 me-1"></i> <span id="payroll-tab-title">2. Bảng lương chi tiết</span>
                 </button>
             </li>
+            <li class="nav-item" id="tax-config-nav-item" role="presentation" data-roles="SUPER_ADMIN">
+                <button class="nav-link px-4 py-2 fw-semibold rounded-pill" id="tax-config-tab" data-bs-toggle="pill" data-bs-target="#tax-config-pane" type="button" role="tab" onclick="loadTaxConfigTab()">
+                    <i class="bi bi-sliders me-1"></i> 3. Cấu hình Thuế TNCN &amp; Giảm trừ
+                </button>
+            </li>
         </ul>
 
         <div class="tab-content" id="payrollTabContent">
@@ -136,7 +141,10 @@
                                     <input type="text" id="payroll-search-input" class="form-control" placeholder="Tên hoặc mã nhân viên..." oninput="filterPayrollTable()">
                                 </div>
                             </div>
-                            <div class="col-md-4 d-flex align-items-end justify-content-end gap-2">
+                            <div class="col-md-4 d-flex align-items-end justify-content-end gap-2 flex-wrap">
+                                <button class="btn btn-sm btn-warning text-dark fw-semibold" data-roles="SUPER_ADMIN" onclick="switchToTaxConfigTab()">
+                                    <i class="bi bi-sliders me-1"></i> Cấu hình Thuế
+                                </button>
                                 <button class="btn btn-sm btn-outline-primary" id="btn-calc-current-period" data-roles="SUPER_ADMIN,HR_MANAGER" style="display: none;" onclick="calculateForSelectedPeriod()">
                                     <i class="bi bi-calculator me-1"></i> Tính tự động kỳ này
                                 </button>
@@ -207,6 +215,101 @@
                                     <tr>
                                         <td colspan="10" class="text-center py-5 text-muted">Vui lòng chọn kỳ tính lương để xem</td>
                                     </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: CẤU HÌNH THUẾ TNCN & GIẢM TRỪ (CHỈ SUPER_ADMIN) -->
+            <div class="tab-pane fade" id="tax-config-pane" role="tabpanel" data-roles="SUPER_ADMIN">
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                            <div>
+                                <h5 class="fw-bold mb-1">
+                                    <i class="bi bi-sliders text-warning me-2"></i>Cấu hình Chính sách Thuế TNCN &amp; Giảm trừ Gia cảnh
+                                </h5>
+                                <p class="text-muted small mb-0">
+                                    Quản trị viên (SUPER_ADMIN) xem và điều chỉnh mức giảm trừ bản thân, người phụ thuộc, tỷ lệ bảo hiểm và biểu thuế lũy tiến từng phần.
+                                </p>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="loadTaxConfigTab()">
+                                    <i class="bi bi-arrow-clockwise me-1"></i>Tải lại cấu hình
+                                </button>
+                                <button type="button" class="btn btn-warning btn-sm text-dark fw-semibold" onclick="openTaxPolicyModal()">
+                                    <i class="bi bi-pencil-square me-1"></i>Chỉnh sửa Chính sách Thuế
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- KPI thẻ tóm tắt cấu hình thuế đang áp dụng -->
+                <div class="row g-3 mb-4">
+                    <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="card border-0 shadow-sm bg-primary bg-opacity-10 h-100">
+                            <div class="card-body">
+                                <div class="text-primary fw-semibold small text-uppercase">Giảm trừ bản thân</div>
+                                <h4 class="fw-bold mt-1 mb-0 text-primary" id="tax-summary-personal">--</h4>
+                                <small class="text-muted">VNĐ / tháng</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="card border-0 shadow-sm bg-info bg-opacity-10 h-100">
+                            <div class="card-body">
+                                <div class="text-info-emphasis fw-semibold small text-uppercase">Giảm trừ người phụ thuộc</div>
+                                <h4 class="fw-bold mt-1 mb-0 text-info-emphasis" id="tax-summary-dependent">--</h4>
+                                <small class="text-muted">VNĐ / người / tháng</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="card border-0 shadow-sm bg-danger bg-opacity-10 h-100">
+                            <div class="card-body">
+                                <div class="text-danger fw-semibold small text-uppercase">Tỷ lệ BHXH / BHYT / BHTN</div>
+                                <h4 class="fw-bold mt-1 mb-0 text-danger" id="tax-summary-insurance">--</h4>
+                                <small class="text-muted">NLĐ đóng trên lương gốc</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6 col-xl-3">
+                        <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100">
+                            <div class="card-body">
+                                <div class="text-success fw-semibold small text-uppercase">Chính sách hiệu lực</div>
+                                <div class="fw-bold mt-1 text-success" id="tax-summary-code">--</div>
+                                <small class="text-muted" id="tax-summary-effective">Từ ngày: --</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bảng biểu thuế lũy tiến hiện hành -->
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h6 class="fw-bold mb-0"><i class="bi bi-bar-chart-steps text-success me-2"></i>Biểu thuế TNCN lũy tiến từng phần đang áp dụng</h6>
+                            <small class="text-muted" id="tax-summary-note">--</small>
+                        </div>
+                        <span class="badge bg-warning text-dark" id="tax-summary-version">v1</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0 text-center">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Bậc</th>
+                                        <th>Thu nhập tính thuế từ</th>
+                                        <th>Thu nhập tính thuế đến</th>
+                                        <th>Thuế suất</th>
+                                        <th class="text-start">Mô tả</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tax-summary-brackets-tbody">
+                                    <tr><td colspan="5" class="py-4 text-muted">Đang tải cấu hình thuế...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -722,7 +825,70 @@
             document.addEventListener('DOMContentLoaded', async () => {
                 applyPayrollRoleUI();
                 await loadPeriods();
+
+                if (hasRole('SUPER_ADMIN')) {
+                    const params = new URLSearchParams(window.location.search);
+                    if (params.get('tab') === 'tax') {
+                        switchToTaxConfigTab();
+                    } else {
+                        loadTaxConfigTab();
+                    }
+                }
             });
+
+            function switchToTaxConfigTab() {
+                const tabBtn = document.getElementById('tax-config-tab');
+                if (tabBtn) {
+                    const tab = bootstrap.Tab.getOrCreateInstance(tabBtn);
+                    tab.show();
+                    loadTaxConfigTab();
+                } else {
+                    openTaxPolicyModal();
+                }
+            }
+
+            async function loadTaxConfigTab() {
+                if (!hasRole('SUPER_ADMIN')) return;
+                const tbody = document.getElementById('tax-summary-brackets-tbody');
+                if (tbody) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-muted">Đang tải cấu hình thuế hiện hành...</td></tr>';
+                }
+                try {
+                    const res = await fetchApi('/api/v1/tax-policies/active');
+                    const policy = res && res.data ? res.data : null;
+                    if (!policy) {
+                        if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-warning">Chưa có chính sách thuế nào được kích hoạt.</td></tr>';
+                        return;
+                    }
+                    document.getElementById('tax-summary-personal').textContent = formatCurrency(policy.personalDeduction);
+                    document.getElementById('tax-summary-dependent').textContent = formatCurrency(policy.dependentDeduction);
+                    const insPct = policy.insuranceRate != null ? (Number(policy.insuranceRate) * 100).toFixed(1) : '10.5';
+                    document.getElementById('tax-summary-insurance').textContent = `${insPct}%`;
+                    document.getElementById('tax-summary-code').textContent = `${policy.code || ''} — ${policy.name || ''}`;
+                    document.getElementById('tax-summary-effective').textContent = `Hiệu lực từ: ${formatDate(policy.effectiveFrom)}`;
+                    document.getElementById('tax-summary-version').textContent = policy.version || 'v1';
+                    document.getElementById('tax-summary-note').textContent = policy.note || 'Áp dụng cho toàn bộ bảng lương tính mới';
+
+                    const brackets = [...(policy.brackets || [])].sort((a, b) => a.bracketOrder - b.bracketOrder);
+                    if (tbody) {
+                        if (brackets.length === 0) {
+                            tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-muted">Chưa có bậc thuế nào được thiết lập.</td></tr>';
+                        } else {
+                            tbody.innerHTML = brackets.map(b => `
+                                <tr>
+                                    <td class="fw-bold"><span class="badge bg-primary bg-opacity-10 text-primary">Bậc ${b.bracketOrder}</span></td>
+                                    <td class="fw-semibold">${formatCurrency(b.fromAmount)}</td>
+                                    <td class="fw-semibold">${b.toAmount != null ? formatCurrency(b.toAmount) : '<span class="text-muted fst-italic">Không giới hạn</span>'}</td>
+                                    <td><span class="badge bg-warning text-dark fw-bold">${(Number(b.taxRate || 0) * 100).toFixed(1)}%</span></td>
+                                    <td class="text-start small text-muted">${b.description || '--'}</td>
+                                </tr>`).join('');
+                        }
+                    }
+                } catch (e) {
+                    console.error('Error loading tax config tab', e);
+                    if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="py-4 text-danger">Không thể tải cấu hình thuế TNCN.</td></tr>';
+                }
+            }
 
             // ================= KỲ TÍNH LƯƠNG (PERIODS) =================
             async function loadPeriods() {
@@ -1529,6 +1695,7 @@
                     });
                     showAlert('Đã cập nhật chính sách thuế TNCN và các định mức giảm trừ thành công!', 'success');
                     closeModal('taxPolicyModal');
+                    loadTaxConfigTab();
                 } catch (err) {
                     console.error('Error saving tax policy', err);
                     showAlert('Lỗi khi lưu chính sách thuế: ' + (err.message || 'Chỉ SUPER_ADMIN mới có quyền'), 'danger');

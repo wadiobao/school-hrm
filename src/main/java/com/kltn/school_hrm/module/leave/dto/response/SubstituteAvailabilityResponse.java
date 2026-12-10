@@ -50,6 +50,20 @@ public class SubstituteAvailabilityResponse {
         private String timeSlotRange;
         private String schoolClassName;
         private String subjectName;
+        private Long teachingAssignmentId;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class LessonCandidateStatus {
+        private Long employeeId;
+        private String employeeCode;
+        private String fullName;
+        private String positionName;
+        private boolean available;
+        private String reason;
     }
 
     @Data
@@ -65,6 +79,9 @@ public class SubstituteAvailabilityResponse {
         private String timeSlotRange;
         private String schoolClassName;
         private String subjectName;
+        private Long teachingAssignmentId;
+        /** Danh sách ứng viên cùng khoa và trạng thái rảnh/bận chính xác tại tiết học này. */
+        private List<LessonCandidateStatus> candidateStatuses;
     }
 
     @Data
