@@ -50,10 +50,195 @@ async function fetchApi(url, options = {}) {
     }
 }
 
-// Bootstrap Toast/Alert Notifications
-function showAlert(message, type = 'success') {
-    const alertContainer = document.getElementById('alert-container');
-    if (!alertContainer) return;
+// ─── Context-Aware Alert & Popup Notification Engine ────────────────────────
+const APP_ALERT_CONFIG = {
+    maxGlobalAlerts: 3,
+    maxPopupAlerts: 2,
+    dedupeWindowMs: 1000,
+    promoteOnCloseWindowMs: 900,
+    autoHideMs: {
+        success: 4500,
+        info: 4500,
+        warning: 6000,
+        danger: 6500
+    }
+};
+
+const activePopupStack = [];
+
+/**
+ * Tìm popup (Bootstrap Modal / Offcanvas) đang mở ở lớp trên cùng và chưa bắt đầu đóng.
+ * @returns {HTMLElement|null}
+ */
+function getActivePopupElement() {
+    for (let i = activePopupStack.length - 1; i >= 0; i--) {
+        const el = activePopupStack[i];
+        if (el && el.isConnected && el.dataset.closing !== 'true') {
+            return el;
+        }
+    }
+    // Fallback nếu modal/offcanvas được mở trước khi listener đăng ký
+    const visiblePopups = Array.from(document.querySelectorAll('.modal.show, .offcanvas.show'))
+        .filter(el => el.dataset.closing !== 'true');
+    return visiblePopups.length > 0 ? visiblePopups[visiblePopups.length - 1] : null;
+}
+
+/**
+ * Lấy hoặc tạo vùng chứa thông báo nổi cố định theo viewport (luôn gắn trực tiếp vào body).
+ * @returns {HTMLElement}
+ */
+function getGlobalAlertHost() {
+    let host = document.getElementById('alert-container');
+    if (!host) {
+        host = document.createElement('div');
+        host.id = 'alert-container';
+        document.body.appendChild(host);
+    } else if (host.parentElement !== document.body) {
+        // Đảm bảo không bị kẹt trong stacking context / overflow của main content
+        document.body.appendChild(host);
+    }
+    host.classList.add('app-alert-stack');
+    host.setAttribute('aria-live', 'polite');
+    host.setAttribute('aria-atomic', 'true');
+    return host;
+}
+
+/**
+ * Lấy hoặc tạo vùng chứa thông báo gắn ngay trong popup (ngay dưới .modal-header / .offcanvas-header)
+ * để không bị che khuất bởi modal và không bị xóa khi nội dung .modal-body bị ghi đè.
+ * @param {HTMLElement} popupEl
+ * @returns {HTMLElement}
+ */
+function getOrCreatePopupAlertHost(popupEl) {
+    const contentRoot = popupEl.classList.contains('modal')
+        ? (popupEl.querySelector('.modal-content') || popupEl)
+        : popupEl;
+
+    let host = contentRoot.querySelector(':scope > .popup-alert-host');
+    if (host) return host;
+
+    host = document.createElement('div');
+    host.className = 'popup-alert-host';
+    host.setAttribute('aria-live', 'polite');
+    host.setAttribute('aria-atomic', 'true');
+
+    const header = contentRoot.querySelector(':scope > .modal-header, :scope > .offcanvas-header');
+    if (header && header.nextSibling) {
+        contentRoot.insertBefore(host, header.nextSibling);
+    } else if (header) {
+        contentRoot.appendChild(host);
+    } else {
+        contentRoot.insertBefore(host, contentRoot.firstChild);
+    }
+    return host;
+}
+
+/**
+ * Gắn timer tự đóng cho phần tử thông báo (tạm dừng khi rê chuột vào).
+ * @param {HTMLElement} alertEl
+ * @param {number} durationMs
+ */
+function scheduleAlertAutoDismiss(alertEl, durationMs) {
+    if (alertEl._dismissTimer) {
+        clearTimeout(alertEl._dismissTimer);
+    }
+    const startTimer = (ms) => {
+        alertEl._dismissTimer = setTimeout(() => {
+            if (!alertEl.isConnected) return;
+            alertEl.classList.remove('show');
+            setTimeout(() => alertEl.remove(), 180);
+        }, ms);
+    };
+
+    alertEl._remainingMs = durationMs;
+    alertEl._timerStartedAt = Date.now();
+    startTimer(durationMs);
+
+    if (!alertEl._hoverBound) {
+        alertEl._hoverBound = true;
+        alertEl.addEventListener('mouseenter', () => {
+            if (alertEl._dismissTimer) {
+                clearTimeout(alertEl._dismissTimer);
+                alertEl._dismissTimer = null;
+                const elapsed = Date.now() - (alertEl._timerStartedAt || Date.now());
+                alertEl._remainingMs = Math.max(1200, (alertEl._remainingMs || durationMs) - elapsed);
+            }
+        });
+        alertEl.addEventListener('mouseleave', () => {
+            if (alertEl.isConnected && !alertEl._dismissTimer) {
+                alertEl._timerStartedAt = Date.now();
+                startTimer(alertEl._remainingMs || 2000);
+            }
+        });
+    }
+}
+
+/**
+ * Chuyển các thông báo vừa tạo trong popup sắp đóng lên popup bên dưới (nếu còn)
+ * hoặc ra vùng thông báo nổi toàn cục để người dùng không bị mất thông báo thành công.
+ * @param {HTMLElement} closingPopupEl
+ */
+function promoteRecentPopupAlerts(closingPopupEl) {
+    const host = closingPopupEl.querySelector('.popup-alert-host');
+    if (!host) return;
+
+    const now = Date.now();
+    const items = Array.from(host.querySelectorAll('.app-alert-item'));
+    items.forEach(item => {
+        const createdAt = Number(item.dataset.createdAt || 0);
+        const ageMs = now - createdAt;
+        if (ageMs <= APP_ALERT_CONFIG.promoteOnCloseWindowMs) {
+            const msg = item.dataset.alertMessage || '';
+            const type = item.dataset.alertType || 'info';
+            if (item._dismissTimer) clearTimeout(item._dismissTimer);
+            item.remove();
+            if (msg) {
+                showAlert(msg, type, { skipDedupe: true });
+            }
+        }
+    });
+}
+
+/**
+ * Hiển thị thông báo đúng ngữ cảnh:
+ * - Nếu đang có popup (Modal / Offcanvas) mở: hiển thị ngay trong popup đó (sticky dưới header).
+ * - Nếu không có popup mở (hoặc popup vừa gọi đóng): hiển thị nổi góc trên-phải viewport (z-index cao nhất).
+ *
+ * @param {string} message Nội dung thông báo
+ * @param {'success'|'danger'|'warning'|'info'} [type='success'] Mức độ thông báo
+ * @param {{ forceGlobal?: boolean, durationMs?: number, skipDedupe?: boolean }} [options]
+ */
+function showAlert(message, type = 'success', options = {}) {
+    const cleanMessage = String(message ?? '').trim();
+    if (!cleanMessage) return;
+
+    const normalizedType = ['success', 'danger', 'warning', 'info'].includes(type) ? type : 'info';
+    const activePopup = options.forceGlobal ? null : getActivePopupElement();
+    const isInPopup = Boolean(activePopup);
+    const host = isInPopup ? getOrCreatePopupAlertHost(activePopup) : getGlobalAlertHost();
+    const maxItems = isInPopup ? APP_ALERT_CONFIG.maxPopupAlerts : APP_ALERT_CONFIG.maxGlobalAlerts;
+    const durationMs = options.durationMs || APP_ALERT_CONFIG.autoHideMs[normalizedType] || 4500;
+    const now = Date.now();
+
+    // Tránh hiện trùng 2 thông báo giống hệt nhau trong cùng khoảng ngắn (VD: fetchApi + catch block)
+    if (!options.skipDedupe) {
+        const existing = Array.from(host.querySelectorAll('.app-alert-item')).find(el =>
+            el.dataset.alertType === normalizedType &&
+            el.dataset.alertMessage === cleanMessage &&
+            (now - Number(el.dataset.createdAt || 0)) <= APP_ALERT_CONFIG.dedupeWindowMs
+        );
+        if (existing) {
+            existing.dataset.createdAt = String(now);
+            existing.classList.remove('app-alert-pulse');
+            void existing.offsetWidth;
+            existing.classList.add('app-alert-pulse');
+            scheduleAlertAutoDismiss(existing, durationMs);
+            if (isInPopup) {
+                existing.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+            return;
+        }
+    }
 
     const iconMap = {
         success: 'bi-check-circle-fill',
@@ -61,27 +246,129 @@ function showAlert(message, type = 'success') {
         warning: 'bi-exclamation-circle-fill',
         info: 'bi-info-circle-fill'
     };
+    const icon = iconMap[normalizedType] || 'bi-info-circle-fill';
 
-    const icon = iconMap[type] || 'bi-info-circle-fill';
+    const alertEl = document.createElement('div');
+    alertEl.className = `alert alert-${normalizedType} alert-dismissible fade show app-alert-item d-flex align-items-start mb-0`;
+    alertEl.setAttribute('role', 'alert');
+    alertEl.dataset.alertType = normalizedType;
+    alertEl.dataset.alertMessage = cleanMessage;
+    alertEl.dataset.createdAt = String(now);
 
-    const alertHtml = `
-        <div class="alert alert-${type} alert-dismissible fade show shadow-sm d-flex align-items-center mb-3" role="alert">
-            <i class="bi ${icon} me-2 fs-5"></i>
-            <div>${message}</div>
-            <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    `;
+    const iconEl = document.createElement('i');
+    iconEl.className = `bi ${icon} me-2 fs-5 flex-shrink-0 app-alert-icon`;
 
-    alertContainer.innerHTML = alertHtml;
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'app-alert-message flex-grow-1';
+    bodyEl.textContent = cleanMessage;
 
-    setTimeout(() => {
-        const alertNode = alertContainer.querySelector('.alert');
-        if (alertNode) {
-            const bsAlert = new bootstrap.Alert(alertNode);
-            bsAlert.close();
-        }
-    }, 4500);
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn-close ms-2 flex-shrink-0';
+    closeBtn.setAttribute('aria-label', 'Đóng thông báo');
+    closeBtn.addEventListener('click', () => {
+        if (alertEl._dismissTimer) clearTimeout(alertEl._dismissTimer);
+        alertEl.classList.remove('show');
+        setTimeout(() => alertEl.remove(), 150);
+    });
+
+    alertEl.appendChild(iconEl);
+    alertEl.appendChild(bodyEl);
+    alertEl.appendChild(closeBtn);
+
+    // Giới hạn số lượng thông báo hiển thị đồng thời
+    const currentItems = host.querySelectorAll('.app-alert-item');
+    if (currentItems.length >= maxItems) {
+        const oldest = currentItems[0];
+        if (oldest._dismissTimer) clearTimeout(oldest._dismissTimer);
+        oldest.remove();
+    }
+
+    host.appendChild(alertEl);
+    scheduleAlertAutoDismiss(alertEl, durationMs);
+
+    // Nếu thông báo nằm trong popup đang cuộn xuống dưới, đảm bảo người dùng nhìn thấy ngay
+    if (isInPopup) {
+        requestAnimationFrame(() => {
+            if (alertEl.isConnected) {
+                alertEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        });
+    }
 }
+
+// Theo dõi vòng đời Bootstrap Modal & Offcanvas để định tuyến thông báo chính xác và xử lý xếp lớp popup
+(function initPopupNotificationLifecycle() {
+    const handlePopupShow = (event) => {
+        const el = event.target;
+        if (!el || (!el.classList.contains('modal') && !el.classList.contains('offcanvas'))) return;
+
+        el.dataset.closing = 'false';
+
+        // Xóa các thông báo cũ còn sót trong popup trước khi mở mới
+        const oldHost = el.querySelector('.popup-alert-host');
+        if (oldHost) {
+            oldHost.querySelectorAll('.app-alert-item').forEach(item => {
+                if (item._dismissTimer) clearTimeout(item._dismissTimer);
+            });
+            oldHost.innerHTML = '';
+        }
+
+        const existingIdx = activePopupStack.indexOf(el);
+        if (existingIdx !== -1) activePopupStack.splice(existingIdx, 1);
+        activePopupStack.push(el);
+
+        // Nếu mở popup chồng lên popup khác (stacked modals), tự tăng z-index để popup mới luôn ở trên cùng
+        if (el.classList.contains('modal') && activePopupStack.length > 1) {
+            const modalLevel = activePopupStack.filter(p => p.classList.contains('modal')).length - 1;
+            const targetModalZ = 1055 + modalLevel * 20;
+            const targetBackdropZ = 1050 + modalLevel * 20;
+            el.style.zIndex = String(targetModalZ);
+            setTimeout(() => {
+                const backdrops = document.querySelectorAll('.modal-backdrop');
+                if (backdrops.length > 1) {
+                    backdrops[backdrops.length - 1].style.zIndex = String(targetBackdropZ);
+                }
+            }, 0);
+        }
+    };
+
+    const handlePopupHide = (event) => {
+        const el = event.target;
+        if (!el || (!el.classList.contains('modal') && !el.classList.contains('offcanvas'))) return;
+
+        el.dataset.closing = 'true';
+        const idx = activePopupStack.indexOf(el);
+        if (idx !== -1) activePopupStack.splice(idx, 1);
+
+        promoteRecentPopupAlerts(el);
+    };
+
+    const handlePopupHidden = (event) => {
+        const el = event.target;
+        if (!el || (!el.classList.contains('modal') && !el.classList.contains('offcanvas'))) return;
+
+        delete el.dataset.closing;
+        const idx = activePopupStack.indexOf(el);
+        if (idx !== -1) activePopupStack.splice(idx, 1);
+
+        const host = el.querySelector('.popup-alert-host');
+        if (host) {
+            host.querySelectorAll('.app-alert-item').forEach(item => {
+                if (item._dismissTimer) clearTimeout(item._dismissTimer);
+            });
+            host.innerHTML = '';
+        }
+        el.style.removeProperty('z-index');
+    };
+
+    document.addEventListener('show.bs.modal', handlePopupShow);
+    document.addEventListener('hide.bs.modal', handlePopupHide);
+    document.addEventListener('hidden.bs.modal', handlePopupHidden);
+    document.addEventListener('show.bs.offcanvas', handlePopupShow);
+    document.addEventListener('hide.bs.offcanvas', handlePopupHide);
+    document.addEventListener('hidden.bs.offcanvas', handlePopupHidden);
+})();
 
 // Format Date Utility (tránh lệch ngày do UTC khi parse YYYY-MM-DD bằng new Date)
 function formatDate(dateStr) {
@@ -126,6 +413,11 @@ function openModal(modalId) {
 function closeModal(modalId) {
     const modalEl = document.getElementById(modalId);
     if (modalEl) {
+        modalEl.dataset.closing = 'true';
+        const idx = activePopupStack.indexOf(modalEl);
+        if (idx !== -1) activePopupStack.splice(idx, 1);
+        promoteRecentPopupAlerts(modalEl);
+
         const modal = bootstrap.Modal.getInstance(modalEl);
         if (modal) modal.hide();
     }
@@ -245,7 +537,10 @@ function enforcePageAccess(roleCode) {
     for (const [route, roles] of Object.entries(pagePermissions)) {
         if (path === route || path.startsWith(route + '/')) {
             if (!roles.includes(roleCode)) {
-                alert(`Bạn không có quyền truy cập chức năng này (Vai trò: ${roleCode}).`);
+                sessionStorage.setItem('pendingFlashAlert', JSON.stringify({
+                    message: `Bạn không có quyền truy cập chức năng này (Vai trò: ${roleCode}).`,
+                    type: 'warning'
+                }));
                 window.location.href = '/';
                 break;
             }
@@ -259,9 +554,22 @@ function logout() {
     window.location.href = '/login';
 }
 
-// Tự động kiểm tra phiên đăng nhập khi trang tải xong
+// Tự động kiểm tra phiên đăng nhập và hiển thị flash alert (nếu có) khi trang tải xong
 document.addEventListener('DOMContentLoaded', () => {
     checkAuth();
+
+    try {
+        const pendingRaw = sessionStorage.getItem('pendingFlashAlert');
+        if (pendingRaw) {
+            sessionStorage.removeItem('pendingFlashAlert');
+            const pending = JSON.parse(pendingRaw);
+            if (pending && pending.message) {
+                showAlert(pending.message, pending.type || 'info', { forceGlobal: true });
+            }
+        }
+    } catch (e) {
+        sessionStorage.removeItem('pendingFlashAlert');
+    }
 });
 
 

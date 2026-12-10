@@ -247,6 +247,111 @@ body {
 }
 
 /* =========================================================================
+   CONTEXT-AWARE NOTIFICATIONS (Global Floating Stack & In-Popup Sticky Host)
+   ========================================================================= */
+
+.app-alert-stack {
+    position: fixed;
+    top: 76px;
+    right: 20px;
+    z-index: 10900;
+    width: min(440px, calc(100vw - 24px));
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: none;
+}
+
+.app-alert-stack:empty {
+    display: none;
+}
+
+.popup-alert-host {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    flex-shrink: 0;
+    padding: 12px 24px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: transparent;
+}
+
+.popup-alert-host:empty {
+    display: none;
+    padding: 0;
+}
+
+.app-alert-item,
+.app-alert-item.alert-dismissible {
+    pointer-events: auto;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-left-width: 4px;
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    animation: appAlertSlideIn 0.22s ease-out;
+}
+
+.app-alert-item.alert-success {
+    border-left-color: #198754;
+}
+
+.app-alert-item.alert-danger {
+    border-left-color: #dc3545;
+}
+
+.app-alert-item.alert-warning {
+    border-left-color: #f59e0b;
+}
+
+.app-alert-item.alert-info {
+    border-left-color: #0dcaf0;
+}
+
+.app-alert-item .app-alert-icon {
+    line-height: 1.25;
+}
+
+.app-alert-item .app-alert-message {
+    font-size: 0.9rem;
+    font-weight: 500;
+    line-height: 1.45;
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.app-alert-item .btn-close {
+    position: static;
+    padding: 0.35rem;
+    margin-top: 1px;
+}
+
+.app-alert-pulse {
+    animation: appAlertPulse 0.32s ease;
+}
+
+@keyframes appAlertSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes appAlertPulse {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.018); }
+    100% { transform: scale(1); }
+}
+
+/* =========================================================================
    RESPONSIVE BREAKPOINTS (Mobile <576 | SM 576-767 | Tablet 768-991 | Laptop 992-1199 | Desktop >=1200)
    ========================================================================= */
 
@@ -380,6 +485,21 @@ main {
 
     .modal-footer {
         padding: 12px 16px;
+    }
+
+    .app-alert-stack {
+        top: 64px;
+        right: 12px;
+        left: 12px;
+        width: auto;
+    }
+
+    .popup-alert-host {
+        padding: 10px 14px 0;
+    }
+
+    .app-alert-item .app-alert-message {
+        font-size: 0.84rem;
     }
 
     .avatar-circle {
