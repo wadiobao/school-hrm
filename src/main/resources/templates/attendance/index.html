@@ -10,7 +10,7 @@
         <ul class="nav nav-pills mb-4 gap-2" id="attendanceTabs" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active px-4 py-2 fw-semibold" id="records-tab" data-bs-toggle="pill" data-bs-target="#records-pane" type="button" role="tab">
-                    <i class="bi bi-calendar-check-fill me-2"></i> Bảng tổng hợp công (Records)
+                    <i class="bi bi-bar-chart-line-fill me-2"></i> Bảng tổng hợp & Báo cáo công
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -39,7 +39,7 @@
                         <div class="card border-0 shadow-sm bg-primary bg-opacity-10 h-100">
                             <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
                                 <div>
-                                    <div class="text-primary fw-semibold small text-uppercase">Tổng bản ghi</div>
+                                    <div class="text-primary fw-semibold small text-uppercase" id="stat-rec-total-label">Tổng nhân sự</div>
                                     <h5 class="fw-bold mb-0 text-primary" id="stat-rec-total">0</h5>
                                 </div>
                                 <i class="bi bi-clipboard-data fs-3 text-primary opacity-50"></i>
@@ -50,7 +50,7 @@
                         <div class="card border-0 shadow-sm bg-success bg-opacity-10 h-100">
                             <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
                                 <div>
-                                    <div class="text-success fw-semibold small text-uppercase">Đúng giờ</div>
+                                    <div class="text-success fw-semibold small text-uppercase" id="stat-rec-ontime-label">Đạt chuẩn / Đúng giờ</div>
                                     <h5 class="fw-bold mb-0 text-success" id="stat-rec-ontime">0</h5>
                                 </div>
                                 <i class="bi bi-check-circle-fill fs-3 text-success opacity-50"></i>
@@ -72,7 +72,7 @@
                         <div class="card border-0 shadow-sm bg-danger bg-opacity-10 h-100">
                             <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
                                 <div>
-                                    <div class="text-danger fw-semibold small text-uppercase">Thiếu quẹt / Vắng</div>
+                                    <div class="text-danger fw-semibold small text-uppercase" id="stat-rec-incomplete-label">Thiếu quẹt / Chưa chấm công</div>
                                     <h5 class="fw-bold mb-0 text-danger" id="stat-rec-incomplete">0</h5>
                                 </div>
                                 <i class="bi bi-exclamation-octagon-fill fs-3 text-danger opacity-50"></i>
@@ -123,6 +123,7 @@
                                     <option value="LATE">Đi muộn</option>
                                     <option value="EARLY_LEAVE">Về sớm</option>
                                     <option value="LATE_AND_EARLY">Đi muộn & Về sớm</option>
+                                    <option value="OUTSIDE_SHIFT">Ngoài ca làm</option>
                                     <option value="INCOMPLETE">Thiếu dữ liệu quẹt thẻ</option>
                                     <option value="ABSENT">Vắng mặt</option>
                                 </select>
@@ -157,27 +158,42 @@
 
                 <div class="card shadow-sm border-0">
                     <div class="card-body p-0">
-                        <div class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center small text-muted">
+                        <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted">
                             <span id="records-filter-summary">Đang tải dữ liệu...</span>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Chế độ xem bảng công">
+                                    <button type="button" class="btn btn-outline-primary active" id="btn-rec-mode-summary" onclick="switchRecordViewMode('SUMMARY')">
+                                        <i class="bi bi-people-fill me-1"></i>Tổng hợp theo nhân sự (Báo cáo)
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" id="btn-rec-mode-daily" onclick="switchRecordViewMode('DAILY')">
+                                        <i class="bi bi-list-ul me-1"></i>Chi tiết từng ngày
+                                    </button>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-success" onclick="exportAttendanceSummaryCsv()" title="Xuất báo cáo tổng hợp chấm công ra file CSV (Excel)">
+                                    <i class="bi bi-file-earmark-spreadsheet me-1"></i>Xuất báo cáo CSV
+                                </button>
+                            </div>
                         </div>
                         <div class="table-responsive">
                             <table class="table table-hover align-middle mb-0">
-                                <thead class="table-light">
+                                <thead class="table-light" id="records-table-head">
                                     <tr>
                                         <th>Nhân viên</th>
-                                        <th>Mã NV</th>
                                         <th>Phòng ban / Chức vụ</th>
-                                        <th>Ngày công</th>
-                                        <th>First IN</th>
-                                        <th>Last OUT</th>
-                                        <th>Số phút làm việc</th>
-                                        <th>Trạng thái</th>
+                                        <th class="text-center">Ngày công</th>
+                                        <th class="text-center">Đúng giờ</th>
+                                        <th class="text-center">Đi muộn</th>
+                                        <th class="text-center">Về sớm</th>
+                                        <th class="text-center">Ngoài ca</th>
+                                        <th class="text-center">Thiếu quẹt</th>
+                                        <th class="text-center">Tổng giờ làm</th>
+                                        <th>Trạng thái tổng hợp</th>
                                         <th class="text-end pe-4">Chi tiết</th>
                                     </tr>
                                 </thead>
                                 <tbody id="records-table-body">
                                     <tr>
-                                        <td colspan="9" class="text-center py-5 text-muted">Đang tải dữ liệu tổng hợp công...</td>
+                                        <td colspan="11" class="text-center py-5 text-muted">Đang tải dữ liệu tổng hợp công...</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -191,17 +207,17 @@
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <h5 class="m-0 fw-bold">Danh sách Ca làm việc</h5>
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        <div class="input-group input-group-sm" style="width: 220px;">
+                        <div class="input-group input-group-sm flex-grow-1 flex-sm-grow-0" style="min-width: 170px; max-width: 220px;">
                             <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                             <input type="text" id="filter-shift-keyword" class="form-control border-start-0 ps-0"
                                    placeholder="Tìm mã hoặc tên ca..." oninput="renderShiftsTable()">
                         </div>
-                        <select id="filter-shift-type" class="form-select form-select-sm" style="width: 145px;" onchange="renderShiftsTable()">
+                        <select id="filter-shift-type" class="form-select form-select-sm flex-grow-1 flex-sm-grow-0" style="min-width: 135px; max-width: 165px;" onchange="renderShiftsTable()">
                             <option value="">-- Mọi loại ca --</option>
                             <option value="DAY">Ca ban ngày</option>
                             <option value="OVERNIGHT">Ca qua đêm</option>
                         </select>
-                        <select id="filter-shift-status" class="form-select form-select-sm" style="width: 150px;" onchange="renderShiftsTable()">
+                        <select id="filter-shift-status" class="form-select form-select-sm flex-grow-1 flex-sm-grow-0" style="min-width: 140px; max-width: 165px;" onchange="renderShiftsTable()">
                             <option value="">-- Mọi trạng thái --</option>
                             <option value="ACTIVE">Đang dùng</option>
                             <option value="INACTIVE">Tạm ngưng</option>
@@ -357,6 +373,7 @@
                                     <option value="PRESENT">Có mặt</option>
                                     <option value="LATE">Đi trễ</option>
                                     <option value="EARLY_LEAVE">Về sớm</option>
+                                    <option value="OUTSIDE_SHIFT">Ngoài ca làm</option>
                                     <option value="INCOMPLETE">Thiếu quẹt thẻ</option>
                                     <option value="ABSENT">Vắng mặt</option>
                                 </select>
@@ -494,6 +511,8 @@
                                             <option value="MORNING_LATE">Vào ca đi trễ (07:32 - Trễ 17p)</option>
                                             <option value="AFTERNOON_OUT">Tan ca đúng giờ (17:05)</option>
                                             <option value="EARLY_OUT">Tan ca về sớm (16:10 - Sớm 50p)</option>
+                                            <option value="OUTSIDE_EVENING">Ngoài ca làm - Quét buổi tối (19:30)</option>
+                                            <option value="OUTSIDE_EARLY">Ngoài ca làm - Quét sáng sớm (05:30)</option>
                                             <option value="CUSTOM">Tùy chỉnh ngày & giờ...</option>
                                         </select>
                                     </div>
@@ -524,7 +543,7 @@
                                         <i class="bi bi-lightning-charge-fill me-1"></i> Giả lập Điểm danh Hàng loạt
                                     </button>
                                 </div>
-                                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top">
                                     <div class="small text-muted">
                                         <i class="bi bi-cpu text-primary me-1"></i>Python OpenCV AI tự động nhận diện khuôn mặt từ <code>cam-simulation/dataset/</code> & chấm công ngay.
                                     </div>
@@ -606,18 +625,22 @@
                     </div>
                     <div class="modal-body">
                         <div class="bg-light p-3 rounded mb-3">
-                            <div class="row">
+                            <div class="row g-2">
                                 <div class="col-md-4"><strong>Nhân viên:</strong> <span id="modal-emp-name"></span></div>
                                 <div class="col-md-4"><strong>Ngày:</strong> <span id="modal-work-date"></span></div>
                                 <div class="col-md-4"><strong>Trạng thái:</strong> <span id="modal-status-badge"></span></div>
+                                <div class="col-12 mt-2 pt-2 border-top small">
+                                    <strong>Khung giờ áp dụng trong ngày:</strong> <span id="modal-schedule-window"></span>
+                                </div>
                             </div>
                         </div>
                         <h6 class="fw-bold mb-2">Các phiên làm việc trong ngày:</h6>
                         <div class="table-responsive">
-                            <table class="table table-sm table-bordered">
+                            <table class="table table-sm table-bordered align-middle">
                                 <thead class="table-light">
                                     <tr>
                                         <th>#</th>
+                                        <th>Ca / Khung giờ TKB áp dụng</th>
                                         <th>Giờ vào (Check-in)</th>
                                         <th>Giờ ra (Check-out)</th>
                                         <th>Thời lượng làm việc</th>
@@ -901,6 +924,7 @@
                                     <option value="PRESENT">Có mặt (PRESENT)</option>
                                     <option value="LATE">Đi trễ (LATE)</option>
                                     <option value="EARLY_LEAVE">Về sớm (EARLY_LEAVE)</option>
+                                    <option value="OUTSIDE_SHIFT">Ngoài ca làm (OUTSIDE_SHIFT)</option>
                                     <option value="ABSENT">Vắng mặt (ABSENT)</option>
                                     <option value="INCOMPLETE">Thiếu quẹt thẻ (INCOMPLETE)</option>
                                 </select>
@@ -1149,6 +1173,7 @@
             }
 
             function classifyRecordStatusKey(r) {
+                if (r.status === 'OUTSIDE_SHIFT') return 'OUTSIDE_SHIFT';
                 if (r.status === 'ABSENT') return 'ABSENT';
                 if (r.status === 'INCOMPLETE' || !r.firstCheckIn || !r.lastCheckOut) return 'INCOMPLETE';
                 const isLate = (r.lateMinutes && r.lateMinutes > 0) || r.status === 'LATE';
@@ -1162,6 +1187,8 @@
             function getAttendanceStatusBadge(r) {
                 const key = classifyRecordStatusKey(r);
                 switch (key) {
+                    case 'OUTSIDE_SHIFT':
+                        return { badgeClass: 'bg-dark', text: 'Ngoài ca làm' };
                     case 'ABSENT':
                         return { badgeClass: 'bg-danger', text: 'Vắng mặt' };
                     case 'INCOMPLETE':
@@ -1177,7 +1204,195 @@
                 }
             }
 
+            let recordViewMode = 'SUMMARY'; // 'SUMMARY' (Tổng hợp toàn bộ nhân sự) hoặc 'DAILY' (Chi tiết từng ngày)
+            let lastRenderedSummaryRows = [];
+
+            function switchRecordViewMode(mode) {
+                recordViewMode = (mode === 'DAILY') ? 'DAILY' : 'SUMMARY';
+                const btnSum = document.getElementById('btn-rec-mode-summary');
+                const btnDay = document.getElementById('btn-rec-mode-daily');
+                if (btnSum) btnSum.classList.toggle('active', recordViewMode === 'SUMMARY');
+                if (btnDay) btnDay.classList.toggle('active', recordViewMode === 'DAILY');
+                renderAttendanceRecords();
+            }
+
+            function inspectEmployeeDailyRecords(empCode) {
+                const kwEl = document.getElementById('filter-rec-keyword');
+                if (kwEl) kwEl.value = empCode || '';
+                switchRecordViewMode('DAILY');
+            }
+
+            function formatMinutesAsHours(mins) {
+                const total = Math.max(0, Number(mins) || 0);
+                const h = Math.floor(total / 60);
+                const m = total % 60;
+                if (h === 0) return `${m}p`;
+                return `${h}g ${String(m).padStart(2, '0')}p`;
+            }
+
+            function buildEmployeeSummaryRows() {
+                const map = new Map();
+
+                // Khởi tạo từ toàn bộ danh sách nhân sự để báo cáo thể hiện đủ trạng thái của mọi người (kể cả chưa chấm công)
+                (employeeList || []).forEach(emp => {
+                    const deptName = emp.departmentName || (emp.department && emp.department.name) || 'Chưa phân phòng';
+                    const deptId = emp.departmentId || (emp.department && emp.department.id) || null;
+                    const posName = emp.positionName || (emp.position && emp.position.name) || '';
+                    const posId = emp.positionId || (emp.position && emp.position.id) || null;
+                    map.set(emp.id, {
+                        employeeId: emp.id,
+                        employeeCode: emp.employeeCode || 'N/A',
+                        employeeName: emp.fullName || 'N/A',
+                        departmentId: deptId,
+                        departmentName: deptName,
+                        positionId: posId,
+                        positionName: posName,
+                        workDays: 0,
+                        onTimeDays: 0,
+                        lateDays: 0,
+                        totalLateMinutes: 0,
+                        earlyDays: 0,
+                        totalEarlyMinutes: 0,
+                        outsideDays: 0,
+                        incompleteDays: 0,
+                        absentDays: 0,
+                        totalWorkedMinutes: 0,
+                        recordsCount: 0
+                    });
+                });
+
+                (cachedRecords || []).forEach(r => {
+                    const meta = resolveEmployeeMeta(r);
+                    if (!map.has(r.employeeId)) {
+                        map.set(r.employeeId, {
+                            employeeId: r.employeeId,
+                            employeeCode: r.employeeCode || 'N/A',
+                            employeeName: r.employeeName || 'N/A',
+                            departmentId: meta.departmentId,
+                            departmentName: meta.departmentName,
+                            positionId: meta.positionId,
+                            positionName: meta.positionName,
+                            workDays: 0,
+                            onTimeDays: 0,
+                            lateDays: 0,
+                            totalLateMinutes: 0,
+                            earlyDays: 0,
+                            totalEarlyMinutes: 0,
+                            outsideDays: 0,
+                            incompleteDays: 0,
+                            absentDays: 0,
+                            totalWorkedMinutes: 0,
+                            recordsCount: 0
+                        });
+                    }
+                    const row = map.get(r.employeeId);
+                    row.recordsCount++;
+                    const key = classifyRecordStatusKey(r);
+                    row.totalWorkedMinutes += (r.workedMinutes || 0);
+                    row.totalLateMinutes += (r.lateMinutes || 0);
+                    row.totalEarlyMinutes += (r.earlyLeaveMinutes || 0);
+
+                    if (key === 'ON_TIME') {
+                        row.workDays++;
+                        row.onTimeDays++;
+                    } else if (key === 'LATE') {
+                        row.workDays++;
+                        row.lateDays++;
+                    } else if (key === 'EARLY_LEAVE') {
+                        row.workDays++;
+                        row.earlyDays++;
+                    } else if (key === 'LATE_AND_EARLY') {
+                        row.workDays++;
+                        row.lateDays++;
+                        row.earlyDays++;
+                    } else if (key === 'OUTSIDE_SHIFT') {
+                        row.outsideDays++;
+                    } else if (key === 'INCOMPLETE') {
+                        row.incompleteDays++;
+                    } else if (key === 'ABSENT') {
+                        row.absentDays++;
+                    }
+                });
+
+                return Array.from(map.values()).map(row => {
+                    let overallKey = 'ABSENT';
+                    let overallLabel = 'Chưa chấm công';
+                    let overallBadge = 'bg-light text-muted border';
+
+                    if (row.recordsCount === 0) {
+                        overallKey = 'ABSENT';
+                        overallLabel = 'Chưa chấm công';
+                        overallBadge = 'bg-light text-muted border';
+                    } else if (row.lateDays > 0 && row.earlyDays > 0) {
+                        overallKey = 'LATE_AND_EARLY';
+                        overallLabel = 'Có đi muộn & về sớm';
+                        overallBadge = 'bg-danger';
+                    } else if (row.lateDays > 0) {
+                        overallKey = 'LATE';
+                        overallLabel = `Có đi muộn (${row.lateDays} lần)`;
+                        overallBadge = 'bg-warning text-dark';
+                    } else if (row.earlyDays > 0) {
+                        overallKey = 'EARLY_LEAVE';
+                        overallLabel = `Có về sớm (${row.earlyDays} lần)`;
+                        overallBadge = 'bg-info text-dark';
+                    } else if (row.incompleteDays > 0) {
+                        overallKey = 'INCOMPLETE';
+                        overallLabel = `Thiếu quẹt (${row.incompleteDays} ngày)`;
+                        overallBadge = 'bg-secondary';
+                    } else if (row.onTimeDays > 0) {
+                        overallKey = 'ON_TIME';
+                        overallLabel = 'Đạt chuẩn (Đúng giờ)';
+                        overallBadge = 'bg-success';
+                    } else if (row.outsideDays > 0) {
+                        overallKey = 'OUTSIDE_SHIFT';
+                        overallLabel = `Ngoài ca làm (${row.outsideDays} ngày)`;
+                        overallBadge = 'bg-dark';
+                    } else {
+                        overallKey = 'ABSENT';
+                        overallLabel = 'Vắng mặt';
+                        overallBadge = 'bg-danger';
+                    }
+                    return { ...row, overallKey, overallLabel, overallBadge };
+                });
+            }
+
+            function exportAttendanceSummaryCsv() {
+                const rows = lastRenderedSummaryRows.length > 0 ? lastRenderedSummaryRows : buildEmployeeSummaryRows();
+                if (!rows || rows.length === 0) {
+                    showAlert('Không có dữ liệu để xuất báo cáo!', 'warning');
+                    return;
+                }
+                const from = document.getElementById('record-fromDate')?.value || '';
+                const to = document.getElementById('record-toDate')?.value || '';
+                const headers = [
+                    'Mã NV', 'Họ và tên', 'Phòng ban', 'Chức vụ',
+                    'Ngày công', 'Đúng giờ', 'Đi muộn (lần)', 'Tổng phút muộn',
+                    'Về sớm (lần)', 'Tổng phút về sớm', 'Ngoài ca làm', 'Thiếu quẹt thẻ',
+                    'Tổng phút làm việc', 'Trạng thái tổng hợp'
+                ];
+                const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+                const lines = [headers.map(esc).join(',')];
+                rows.forEach(r => {
+                    lines.push([
+                        r.employeeCode, r.employeeName, r.departmentName, r.positionName,
+                        r.workDays, r.onTimeDays, r.lateDays, r.totalLateMinutes,
+                        r.earlyDays, r.totalEarlyMinutes, r.outsideDays, r.incompleteDays,
+                        r.totalWorkedMinutes, r.overallLabel
+                    ].map(esc).join(','));
+                });
+                const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `bao_cao_tong_hop_cham_cong_${from}_${to}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+            }
+
             function renderAttendanceRecords() {
+                const thead = document.getElementById('records-table-head');
                 const tbody = document.getElementById('records-table-body');
                 const summaryEl = document.getElementById('records-filter-summary');
                 if (!tbody) return;
@@ -1186,6 +1401,158 @@
                 const deptFilter = document.getElementById('filter-rec-department')?.value || '';
                 const posFilter = document.getElementById('filter-rec-position')?.value || '';
                 const statusFilter = document.getElementById('filter-rec-status')?.value || '';
+
+                const lblTotal = document.getElementById('stat-rec-total-label');
+                const lblOntime = document.getElementById('stat-rec-ontime-label');
+                const lblInc = document.getElementById('stat-rec-incomplete-label');
+
+                if (recordViewMode === 'SUMMARY') {
+                    if (lblTotal) lblTotal.textContent = 'Tổng nhân sự';
+                    if (lblOntime) lblOntime.textContent = 'Đạt chuẩn / Đúng giờ';
+                    if (lblInc) lblInc.textContent = 'Thiếu quẹt / Chưa chấm công';
+
+                    if (thead) {
+                        thead.innerHTML = `
+                            <tr>
+                                <th>Nhân viên</th>
+                                <th>Phòng ban / Chức vụ</th>
+                                <th class="text-center">Ngày công</th>
+                                <th class="text-center">Đúng giờ</th>
+                                <th class="text-center">Đi muộn</th>
+                                <th class="text-center">Về sớm</th>
+                                <th class="text-center">Ngoài ca</th>
+                                <th class="text-center">Thiếu quẹt</th>
+                                <th class="text-center">Tổng giờ làm</th>
+                                <th>Trạng thái tổng hợp</th>
+                                <th class="text-end pe-4">Chi tiết</th>
+                            </tr>
+                        `;
+                    }
+
+                    const allSummary = buildEmployeeSummaryRows();
+                    const filteredSummary = allSummary.filter(row => {
+                        if (kw) {
+                            const nameMatch = (row.employeeName || '').toLowerCase().includes(kw);
+                            const codeMatch = (row.employeeCode || '').toLowerCase().includes(kw);
+                            if (!nameMatch && !codeMatch) return false;
+                        }
+                        if (deptFilter && String(row.departmentId || '') !== deptFilter) return false;
+                        if (posFilter && String(row.positionId || '') !== posFilter) return false;
+                        if (statusFilter) {
+                            if (statusFilter === 'LATE' && row.lateDays === 0) return false;
+                            else if (statusFilter === 'EARLY_LEAVE' && row.earlyDays === 0) return false;
+                            else if (statusFilter === 'LATE_AND_EARLY' && !(row.lateDays > 0 && row.earlyDays > 0)) return false;
+                            else if (statusFilter === 'OUTSIDE_SHIFT' && row.outsideDays === 0) return false;
+                            else if (statusFilter === 'INCOMPLETE' && row.incompleteDays === 0) return false;
+                            else if (statusFilter === 'ON_TIME' && row.overallKey !== 'ON_TIME') return false;
+                            else if (statusFilter === 'ABSENT' && row.overallKey !== 'ABSENT') return false;
+                        }
+                        return true;
+                    });
+
+                    // Sắp xếp người có phát sinh công lên trên, sau đó theo tên
+                    filteredSummary.sort((a, b) => {
+                        if (b.recordsCount !== a.recordsCount) return b.recordsCount - a.recordsCount;
+                        return (a.employeeName || '').localeCompare(b.employeeName || '', 'vi');
+                    });
+
+                    lastRenderedSummaryRows = filteredSummary;
+
+                    let onTimeCount = 0;
+                    let lateEarlyCount = 0;
+                    let incompleteAbsentCount = 0;
+                    filteredSummary.forEach(row => {
+                        if (row.overallKey === 'ON_TIME') onTimeCount++;
+                        else if (row.overallKey === 'LATE' || row.overallKey === 'EARLY_LEAVE' || row.overallKey === 'LATE_AND_EARLY') lateEarlyCount++;
+                        else if (row.overallKey === 'INCOMPLETE' || row.overallKey === 'ABSENT') incompleteAbsentCount++;
+                    });
+
+                    const elTotal = document.getElementById('stat-rec-total');
+                    const elOntime = document.getElementById('stat-rec-ontime');
+                    const elLate = document.getElementById('stat-rec-late-early');
+                    const elInc = document.getElementById('stat-rec-incomplete');
+                    if (elTotal) elTotal.textContent = filteredSummary.length;
+                    if (elOntime) elOntime.textContent = onTimeCount;
+                    if (elLate) elLate.textContent = lateEarlyCount;
+                    if (elInc) elInc.textContent = incompleteAbsentCount;
+
+                    const fromVal = document.getElementById('record-fromDate')?.value || '';
+                    const toVal = document.getElementById('record-toDate')?.value || '';
+                    if (summaryEl) {
+                        summaryEl.innerHTML = `Báo cáo tổng hợp <strong>${filteredSummary.length}</strong> nhân sự (${formatDate(fromVal)} – ${formatDate(toVal)}) • Tổng <strong>${cachedRecords.length}</strong> lượt ngày công phát sinh`;
+                    }
+
+                    if (filteredSummary.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="11" class="text-center py-5 text-muted">Không tìm thấy nhân sự nào khớp với điều kiện lọc</td></tr>';
+                        return;
+                    }
+
+                    tbody.innerHTML = filteredSummary.map(row => {
+                        const subPos = row.positionName ? `<div class="small text-muted">${row.positionName}</div>` : '';
+                        const lateCell = row.lateDays > 0
+                            ? `<span class="badge bg-warning text-dark">${row.lateDays} lần (${row.totalLateMinutes}p)</span>`
+                            : '<span class="text-muted">0</span>';
+                        const earlyCell = row.earlyDays > 0
+                            ? `<span class="badge bg-info text-dark">${row.earlyDays} lần (${row.totalEarlyMinutes}p)</span>`
+                            : '<span class="text-muted">0</span>';
+                        const outsideCell = row.outsideDays > 0
+                            ? `<span class="badge bg-dark">${row.outsideDays}</span>`
+                            : '<span class="text-muted">0</span>';
+                        const incCell = row.incompleteDays > 0
+                            ? `<span class="badge bg-secondary">${row.incompleteDays}</span>`
+                            : '<span class="text-muted">0</span>';
+                        const safeCode = (row.employeeCode || '').replace(/'/g, "\\'");
+
+                        return `
+                            <tr>
+                                <td>
+                                    <div class="fw-bold text-dark">${row.employeeName}</div>
+                                    <span class="badge bg-light text-dark border font-monospace" style="font-size: 0.72rem;">${row.employeeCode}</span>
+                                </td>
+                                <td>
+                                    <div class="fw-medium">${row.departmentName}</div>
+                                    ${subPos}
+                                </td>
+                                <td class="text-center fw-bold text-primary">${row.workDays}</td>
+                                <td class="text-center">${row.onTimeDays > 0 ? `<span class="badge bg-success">${row.onTimeDays}</span>` : '<span class="text-muted">0</span>'}</td>
+                                <td class="text-center">${lateCell}</td>
+                                <td class="text-center">${earlyCell}</td>
+                                <td class="text-center">${outsideCell}</td>
+                                <td class="text-center">${incCell}</td>
+                                <td class="text-center fw-semibold">${formatMinutesAsHours(row.totalWorkedMinutes)}</td>
+                                <td><span class="badge ${row.overallBadge}">${row.overallLabel}</span></td>
+                                <td class="text-end pe-4">
+                                    <button class="btn btn-sm btn-outline-primary" ${row.recordsCount === 0 ? 'disabled' : ''} onclick="inspectEmployeeDailyRecords('${safeCode}')">
+                                        <i class="bi bi-calendar-range me-1"></i>Chi tiết (${row.recordsCount})
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    }).join('');
+                    return;
+                }
+
+                // ─── CHẾ ĐỘ CHI TIẾT TỪNG NGÀY (DAILY) ──────────────────────────
+                if (lblTotal) lblTotal.textContent = 'Tổng bản ghi ngày';
+                if (lblOntime) lblOntime.textContent = 'Đúng giờ';
+                if (lblInc) lblInc.textContent = 'Thiếu quẹt / Vắng';
+
+                if (thead) {
+                    thead.innerHTML = `
+                        <tr>
+                            <th>Nhân viên</th>
+                            <th>Mã NV</th>
+                            <th>Phòng ban / Chức vụ</th>
+                            <th>Ngày công</th>
+                            <th>Khung giờ áp dụng</th>
+                            <th>First IN</th>
+                            <th>Last OUT</th>
+                            <th>Số phút làm việc</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end pe-4">Chi tiết</th>
+                        </tr>
+                    `;
+                }
 
                 const filteredWithIdx = cachedRecords
                     .map((r, originalIdx) => ({ r, originalIdx, meta: resolveEmployeeMeta(r), statusKey: classifyRecordStatusKey(r) }))
@@ -1232,13 +1599,21 @@
                     const emptyMsg = cachedRecords.length === 0
                         ? 'Không có bản ghi công nào trong khoảng thời gian này'
                         : 'Không tìm thấy bản ghi công nào khớp với điều kiện lọc';
-                    tbody.innerHTML = `<tr><td colspan="9" class="text-center py-5 text-muted">${emptyMsg}</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="10" class="text-center py-5 text-muted">${emptyMsg}</td></tr>`;
                     return;
                 }
 
                 tbody.innerHTML = filteredWithIdx.map(({ r, originalIdx, meta }) => {
                     const statusInfo = getAttendanceStatusBadge(r);
                     const subPos = meta.positionName ? `<div class="small text-muted">${meta.positionName}</div>` : '';
+                    let scheduleBadge = '<span class="badge bg-light text-muted border">Không có ca</span>';
+                    if (r.scheduleWindowLabel) {
+                        const cls = r.scheduleSource === 'TIMETABLE'
+                            ? 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25'
+                            : 'bg-light text-dark border';
+                        scheduleBadge = `<span class="badge ${cls}">${r.scheduleWindowLabel}</span>`;
+                    }
+                    const noteSub = r.note ? `<div class="text-muted" style="font-size: 0.72rem;">${r.note}</div>` : '';
 
                     return `
                         <tr>
@@ -1249,10 +1624,14 @@
                                 ${subPos}
                             </td>
                             <td>${formatDate(r.workDate)}</td>
+                            <td>${scheduleBadge}</td>
                             <td><span class="badge bg-light text-success border">${formatTimeStr(r.firstCheckIn)}</span></td>
                             <td><span class="badge bg-light text-danger border">${formatTimeStr(r.lastCheckOut)}</span></td>
                             <td><span class="fw-semibold">${r.workedMinutes != null ? r.workedMinutes + ' phút' : '0 phút'}</span></td>
-                            <td><span class="badge ${statusInfo.badgeClass}">${statusInfo.text}</span></td>
+                            <td>
+                                <span class="badge ${statusInfo.badgeClass}">${statusInfo.text}</span>
+                                ${noteSub}
+                            </td>
                             <td class="text-end pe-4">
                                 <button class="btn btn-sm btn-outline-primary" onclick="showRecordDetail(${originalIdx})">
                                     <i class="bi bi-eye"></i> Phiên (${r.sessions ? r.sessions.length : 0})
@@ -1271,18 +1650,40 @@
                 document.getElementById('modal-work-date').textContent = formatDate(r.workDate);
                 document.getElementById('modal-status-badge').innerHTML = `<span class="badge ${statusInfo.badgeClass}">${statusInfo.text}</span>`;
 
+                const winEl = document.getElementById('modal-schedule-window');
+                if (winEl) {
+                    if (r.scheduleWindowLabel) {
+                        const cls = r.scheduleSource === 'TIMETABLE'
+                            ? 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25'
+                            : 'bg-white text-dark border';
+                        winEl.innerHTML = `<span class="badge ${cls}">${r.scheduleWindowLabel}</span>`;
+                    } else {
+                        winEl.innerHTML = '<span class="badge bg-secondary">Không có lịch ca / TKB</span>';
+                    }
+                }
+
                 const tbody = document.getElementById('sessions-table-body');
                 if (!r.sessions || r.sessions.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Không có phiên nào</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Không có phiên nào</td></tr>';
                 } else {
-                    tbody.innerHTML = r.sessions.map((s, i) => `
-                        <tr>
-                            <td>${i + 1}</td>
-                            <td>${formatTimeStr(s.checkIn)}</td>
-                            <td>${formatTimeStr(s.checkOut)}</td>
-                            <td>${s.workedMinutes != null ? s.workedMinutes + ' phút' : '--'}</td>
-                        </tr>
-                    `).join('');
+                    tbody.innerHTML = r.sessions.map((s, i) => {
+                        const slotLabel = s.scheduleSlotLabel || r.scheduleWindowLabel || 'Không xác định';
+                        let slotBadgeCls = 'bg-light text-dark border';
+                        if (s.outsideShift) {
+                            slotBadgeCls = 'bg-dark text-white';
+                        } else if (s.scheduleSource === 'TIMETABLE') {
+                            slotBadgeCls = 'bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25';
+                        }
+                        return `
+                            <tr>
+                                <td>${i + 1}</td>
+                                <td><span class="badge ${slotBadgeCls} text-wrap text-start">${slotLabel}</span></td>
+                                <td><span class="badge bg-light text-success border">${formatTimeStr(s.checkIn)}</span></td>
+                                <td><span class="badge bg-light text-danger border">${formatTimeStr(s.checkOut)}</span></td>
+                                <td class="fw-semibold">${s.workedMinutes != null ? s.workedMinutes + ' phút' : '--'}</td>
+                            </tr>
+                        `;
+                    }).join('');
                 }
                 openModal('recordDetailModal');
             }
@@ -1820,6 +2221,9 @@
                     } else if (att.status === 'EARLY_LEAVE') {
                         badgeClass = 'bg-info text-dark';
                         statusText = 'Về sớm';
+                    } else if (att.status === 'OUTSIDE_SHIFT') {
+                        badgeClass = 'bg-dark';
+                        statusText = 'Ngoài ca làm';
                     } else if (att.status === 'INCOMPLETE') {
                         badgeClass = 'bg-secondary';
                         statusText = 'Thiếu quẹt thẻ';
@@ -2013,6 +2417,8 @@
                 if (scenario === 'MORNING_LATE') return `${today}T07:32:00`;
                 if (scenario === 'AFTERNOON_OUT') return `${today}T17:05:20`;
                 if (scenario === 'EARLY_OUT') return `${today}T16:10:00`;
+                if (scenario === 'OUTSIDE_EVENING') return `${today}T19:30:00`;
+                if (scenario === 'OUTSIDE_EARLY') return `${today}T05:30:00`;
                 if (scenario === 'CUSTOM') {
                     const d = document.getElementById('sim-custom-date').value || today;
                     const t = document.getElementById('sim-custom-time').value || '07:00';

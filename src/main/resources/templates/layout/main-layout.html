@@ -88,14 +88,14 @@
             <!-- Main Content Area -->
             <main class="col-md-9 ms-sm-auto col-lg-10 p-0">
                 <!-- Topbar -->
-                <div class="top-navbar px-4 py-3 d-flex justify-content-between align-items-center">
-                    <div class="d-flex align-items-center">
-                        <button class="btn btn-sm btn-outline-secondary d-md-none me-2" type="button" data-bs-toggle="collapse" data-bs-target=".sidebar">
+                <div class="top-navbar px-3 px-md-4 py-2 py-md-3 d-flex justify-content-between align-items-center gap-2">
+                    <div class="d-flex align-items-center min-w-0 flex-grow-1" style="min-width: 0;">
+                        <button class="btn btn-sm btn-outline-secondary d-md-none me-2 flex-shrink-0" type="button" data-bs-toggle="collapse" data-bs-target=".sidebar" aria-label="Mở menu điều hướng">
                             <i class="bi bi-list"></i>
                         </button>
-                        <h4 class="m-0 fw-bold text-dark" th:text="${pageTitle} ? ${pageTitle} : 'Dashboard'">Dashboard</h4>
+                        <h4 class="m-0 fw-bold text-dark page-title-heading" th:text="${pageTitle} ? ${pageTitle} : 'Dashboard'">Dashboard</h4>
                     </div>
-                    <div class="d-flex align-items-center gap-3">
+                    <div class="d-flex align-items-center gap-2 gap-md-3 flex-shrink-0">
                         <div class="d-flex align-items-center">
                             <div class="avatar-circle me-2" id="topbar-avatar">NV</div>
                             <div class="d-none d-sm-block text-start">

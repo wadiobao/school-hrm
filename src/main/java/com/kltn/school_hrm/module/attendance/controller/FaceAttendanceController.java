@@ -9,6 +9,7 @@ import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.Comparator;
@@ -33,12 +34,15 @@ import com.kltn.school_hrm.module.attendance.dto.response.FaceScanResponse;
 import com.kltn.school_hrm.module.attendance.entity.Attendance;
 import com.kltn.school_hrm.module.attendance.entity.AttendanceRawLog;
 import com.kltn.school_hrm.module.attendance.entity.AttendanceRecord;
+import com.kltn.school_hrm.module.attendance.entity.EmployeeShiftAssignment;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRawLogRepository;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRecordRepository;
 import com.kltn.school_hrm.module.attendance.repository.AttendanceRepository;
+import com.kltn.school_hrm.module.attendance.repository.EmployeeShiftAssignmentRepository;
 import com.kltn.school_hrm.module.attendance.service.AttendanceAggregationService;
 import com.kltn.school_hrm.module.attendance.service.AttendanceRawLogService;
 import com.kltn.school_hrm.module.attendance.service.CameraSimulationLifecycleManager;
+import com.kltn.school_hrm.module.attendance.service.implement.TimetableScheduleResolver;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.shared.enums.Enums.AttendanceEventType;
@@ -61,6 +65,7 @@ public class FaceAttendanceController {
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final long COOLDOWN_SECONDS = 30L;
 
     /**
@@ -79,6 +84,8 @@ public class FaceAttendanceController {
     private final AttendanceAggregationService aggregationService;
     private final AttendanceRecordRepository recordRepository;
     private final AttendanceRepository legacyAttendanceRepository;
+    private final EmployeeShiftAssignmentRepository shiftAssignmentRepository;
+    private final TimetableScheduleResolver timetableScheduleResolver;
     private final CameraSimulationLifecycleManager cameraSimulationLifecycleManager;
 
     /**
@@ -117,7 +124,7 @@ public class FaceAttendanceController {
         Employee employee = empOpt.get();
         LocalDateTime eventTime = request.getSimulatedTime() != null
                 ? request.getSimulatedTime()
-                : LocalDateTime.now();
+                : LocalDateTime.now(VN_ZONE);
         LocalDate workDate = aggregationService.resolveBusinessDate(employee.getId(), eventTime);
 
         // 1. Lấy danh sách raw logs của nhân viên trong ngày workDate
@@ -189,11 +196,27 @@ public class FaceAttendanceController {
 
         syncLegacyAttendance(employee, workDate, eventTime, eventType, deviceId, aggregatedRecord);
 
-        String timeStr = eventTime.format(TIME_FMT);
-        String actionLabel = (eventType == AttendanceEventType.IN) ? "CHECK-IN (Vào ca)" : "CHECK-OUT (Tan ca)";
+        EmployeeShiftAssignment asg = shiftAssignmentRepository.findApplicableAssignment(
+                employee.getId(), workDate.getDayOfWeek(), workDate).orElse(null);
+        TimetableScheduleResolver.ResolvedSchedule resolvedSchedule =
+                timetableScheduleResolver.resolveSchedule(employee.getId(), workDate, asg);
 
-        log.info("[FACE-ID] {} - {} ({}) lúc {} trên thiết bị {}",
-                actionLabel, employee.getFullName(), employee.getEmployeeCode(), timeStr, deviceId);
+        String timeStr = eventTime.format(TIME_FMT);
+        AttendanceStatus finalStatus = aggregatedRecord != null && aggregatedRecord.getStatus() != null
+                ? aggregatedRecord.getStatus()
+                : AttendanceStatus.PRESENT;
+        String actionLabel = (eventType == AttendanceEventType.IN) ? "CHECK-IN (Vào ca)" : "CHECK-OUT (Tan ca)";
+        if (finalStatus == AttendanceStatus.OUTSIDE_SHIFT) {
+            actionLabel = (eventType == AttendanceEventType.IN) ? "CHECK-IN (Ngoài ca làm)" : "CHECK-OUT (Ngoài ca làm)";
+        }
+
+        log.info("[FACE-ID] {} - {} ({}) lúc {} ngày {} [{}] trên thiết bị {}",
+                actionLabel, employee.getFullName(), employee.getEmployeeCode(), timeStr, workDate,
+                resolvedSchedule.label() != null ? resolvedSchedule.label() : "Không có ca", deviceId);
+
+        String msg = String.format("Điểm danh khuôn mặt thành công: %s - %s lúc %s (%s)",
+                employee.getFullName(), actionLabel, timeStr,
+                resolvedSchedule.label() != null ? resolvedSchedule.label() : "Ngoài ca làm");
 
         return ResponseEntity.ok(FaceScanResponse.builder()
                 .status("SUCCESS")
@@ -207,15 +230,13 @@ public class FaceAttendanceController {
                 .positionName(employee.getPosition() != null ? employee.getPosition().getName() : "")
                 .deviceId(deviceId)
                 .confidence(confidence)
-                .attendanceStatus(aggregatedRecord != null && aggregatedRecord.getStatus() != null
-                        ? aggregatedRecord.getStatus().name()
-                        : AttendanceStatus.PRESENT.name())
+                .attendanceStatus(finalStatus.name())
+                .scheduleWindowLabel(resolvedSchedule.label())
                 .lateMinutes(aggregatedRecord != null ? aggregatedRecord.getLateMinutes() : 0)
                 .earlyLeaveMinutes(aggregatedRecord != null ? aggregatedRecord.getEarlyLeaveMinutes() : 0)
                 .workedMinutes(aggregatedRecord != null ? aggregatedRecord.getWorkedMinutes() : 0)
                 .eventTime(eventTime)
-                .message(String.format("Điểm danh khuôn mặt thành công: %s - %s lúc %s",
-                        employee.getFullName(), actionLabel, timeStr))
+                .message(msg)
                 .build());
     }
 

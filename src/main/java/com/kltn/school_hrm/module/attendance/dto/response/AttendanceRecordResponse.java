@@ -32,5 +32,7 @@ public class AttendanceRecordResponse {
     private Integer workedMinutes;
     private AttendanceStatus status;
     private String note;
+    private String scheduleWindowLabel;
+    private String scheduleSource; // TIMETABLE, SHIFT, NONE
     private List<AttendanceSessionResponse> sessions;
 }

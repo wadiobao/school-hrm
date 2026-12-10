@@ -2,6 +2,7 @@ package com.kltn.school_hrm.module.attendance.service.implement;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +40,7 @@ public class AttendanceRawLogServiceImpl implements AttendanceRawLogService {
 
     private static final DateTimeFormatter EVENT_ID_FORMATTER =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final AttendanceRawLogRepository rawLogRepository;
     private final EmployeeRepository employeeRepository;
@@ -53,7 +55,7 @@ public class AttendanceRawLogServiceImpl implements AttendanceRawLogService {
 
         LocalDateTime eventTime = request.getEventTime() != null
                 ? request.getEventTime()
-                : LocalDateTime.now();
+                : LocalDateTime.now(VN_ZONE);
 
         // 2. Sinh eventId nếu client không cung cấp
         String eventId = resolveEventId(request, eventTime);

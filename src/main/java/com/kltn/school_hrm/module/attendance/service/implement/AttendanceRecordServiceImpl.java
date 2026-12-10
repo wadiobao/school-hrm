@@ -15,10 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.kltn.school_hrm.module.attendance.dto.response.AttendanceRecordResponse;
 import com.kltn.school_hrm.module.attendance.dto.response.AttendanceSessionResponse;
 import com.kltn.school_hrm.module.attendance.entity.AttendanceRecord;
+import com.kltn.school_hrm.module.attendance.entity.EmployeeShiftAssignment;
+import com.kltn.school_hrm.module.attendance.repository.AttendanceRecordRepository;
+import com.kltn.school_hrm.module.attendance.repository.EmployeeShiftAssignmentRepository;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.shared.exception.custom.ResourceNotFoundException;
-import com.kltn.school_hrm.module.attendance.repository.AttendanceRecordRepository;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.module.attendance.service.AttendanceAggregationService;
 import com.kltn.school_hrm.module.attendance.service.AttendanceRecordService;
@@ -32,6 +34,8 @@ public class AttendanceRecordServiceImpl implements AttendanceRecordService {
 
     private final AttendanceRecordRepository recordRepository;
     private final EmployeeRepository employeeRepository;
+    private final EmployeeShiftAssignmentRepository shiftAssignmentRepository;
+    private final TimetableScheduleResolver timetableScheduleResolver;
     private final AttendanceAggregationService aggregationService;
 
     @Override
@@ -127,19 +131,46 @@ public class AttendanceRecordServiceImpl implements AttendanceRecordService {
     // ─── mapper ────────────────────────────────────────────────────────────
 
     private AttendanceRecordResponse mapToResponse(AttendanceRecord record) {
+        Employee emp = record.getEmployee();
+        EmployeeShiftAssignment asg = (emp != null && record.getWorkDate() != null)
+                ? shiftAssignmentRepository.findApplicableAssignment(
+                        emp.getId(), record.getWorkDate().getDayOfWeek(), record.getWorkDate()).orElse(null)
+                : null;
+
+        String windowLabel = null;
+        String scheduleSource = "NONE";
+        if (emp != null && record.getWorkDate() != null) {
+            TimetableScheduleResolver.ResolvedSchedule resolved = timetableScheduleResolver.resolveSchedule(
+                    emp.getId(), record.getWorkDate(), asg);
+            windowLabel = resolved.label();
+            if (resolved.fromTimetable()) {
+                scheduleSource = "TIMETABLE";
+            } else if (resolved.effectiveShift() != null) {
+                scheduleSource = "SHIFT";
+            }
+        }
+
         List<AttendanceSessionResponse> sessionResponses = null;
         if (record.getSessions() != null) {
             sessionResponses = record.getSessions().stream()
-                    .map(s -> AttendanceSessionResponse.builder()
-                            .id(s.getId())
-                            .checkIn(s.getCheckIn())
-                            .checkOut(s.getCheckOut())
-                            .workedMinutes(s.getWorkedMinutes())
-                            .build())
+                    .map(s -> {
+                        TimetableScheduleResolver.SessionSlotInfo slotInfo = (emp != null && record.getWorkDate() != null)
+                                ? timetableScheduleResolver.resolveSessionSlot(
+                                        emp.getId(), record.getWorkDate(), s.getCheckIn(), s.getCheckOut(), asg)
+                                : new TimetableScheduleResolver.SessionSlotInfo(null, "NONE", false);
+                        return AttendanceSessionResponse.builder()
+                                .id(s.getId())
+                                .checkIn(s.getCheckIn())
+                                .checkOut(s.getCheckOut())
+                                .workedMinutes(s.getWorkedMinutes())
+                                .scheduleSlotLabel(slotInfo.label())
+                                .scheduleSource(slotInfo.source())
+                                .outsideShift(slotInfo.outsideShift())
+                                .build();
+                    })
                     .collect(Collectors.toList());
         }
 
-        Employee emp = record.getEmployee();
         return AttendanceRecordResponse.builder()
                 .id(record.getId())
                 .employeeId(emp.getId())
@@ -157,6 +188,8 @@ public class AttendanceRecordServiceImpl implements AttendanceRecordService {
                 .workedMinutes(record.getWorkedMinutes())
                 .status(record.getStatus())
                 .note(record.getNote())
+                .scheduleWindowLabel(windowLabel)
+                .scheduleSource(scheduleSource)
                 .sessions(sessionResponses)
                 .build();
     }

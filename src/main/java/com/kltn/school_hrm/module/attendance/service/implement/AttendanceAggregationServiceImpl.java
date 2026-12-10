@@ -170,20 +170,22 @@ public class AttendanceAggregationServiceImpl implements AttendanceAggregationSe
             record.setEarlyLeaveMinutes(result.getEarlyLeaveMinutes());
             record.setWorkedMinutes(result.getWorkedMinutes());
             record.setStatus(result.getStatus());
-        } else {
-            // Không có lịch ca cố định hoặc ngày không có tiết TKB
-            boolean hasIncomplete = sessions.stream().anyMatch(s -> s.getCheckIn() == null || s.getCheckOut() == null);
-
-            if (hasIncomplete) {
-                record.setStatus(AttendanceStatus.INCOMPLETE);
-            } else {
-                record.setStatus(AttendanceStatus.PRESENT);
+            if (result.getStatus() == AttendanceStatus.OUTSIDE_SHIFT) {
+                record.setNote("Chấm công ngoài khung giờ " + resolved.label());
+            } else if (record.getNote() != null && record.getNote().startsWith("Chấm công ngoài")) {
+                record.setNote(null);
             }
+        } else {
+            // Ngày trống lịch TKB hoặc không có ca làm việc (ví dụ Chủ nhật / ngày nghỉ) -> OUTSIDE_SHIFT
+            record.setStatus(AttendanceStatus.OUTSIDE_SHIFT);
             record.setLateMinutes(0);
             record.setEarlyLeaveMinutes(0);
             record.setWorkedMinutes(sessions.stream()
                 .mapToInt(s -> s.getWorkedMinutes() != null ? s.getWorkedMinutes() : 0)
                 .sum());
+            record.setNote(resolved.freeTimetableDay()
+                    ? "Chấm công ngoài lịch TKB (ngày không có tiết dạy)"
+                    : "Chấm công ngoài ca làm / ngày nghỉ");
         }
 
         return recordRepository.save(record);
@@ -193,8 +195,15 @@ public class AttendanceAggregationServiceImpl implements AttendanceAggregationSe
     @Transactional(readOnly = true)
     public LocalDate resolveBusinessDate(Long employeeId, LocalDateTime eventTime) {
         LocalDate eventDate = eventTime.toLocalDate();
-        LocalDate yesterday = eventDate.minusDays(1);
 
+        // Giáo viên theo Thời khóa biểu (luôn là lịch trong ngày, không qua đêm) -> luôn ghi nhận đúng ngày quét
+        TimetableScheduleResolver.ResolvedSchedule todaySchedule =
+                timetableScheduleResolver.resolveSchedule(employeeId, eventDate, null);
+        if (todaySchedule.fromTimetable()) {
+            return eventDate;
+        }
+
+        LocalDate yesterday = eventDate.minusDays(1);
         var yesterdayAssignment = assignmentRepository.findApplicableAssignment(
                 employeeId, yesterday.getDayOfWeek(), yesterday);
 

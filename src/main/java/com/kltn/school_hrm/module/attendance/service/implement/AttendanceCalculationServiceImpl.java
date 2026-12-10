@@ -44,6 +44,28 @@ public class AttendanceCalculationServiceImpl implements AttendanceCalculationSe
                     .build();
         }
 
+        // Tính workedMinutes tổng hợp từ các sessions trước để dùng cả cho trường hợp OUTSIDE_SHIFT
+        int totalWorkedMinutes = 0;
+        for (com.kltn.school_hrm.module.attendance.entity.AttendanceSession session : record.getSessions()) {
+            if (session.getWorkedMinutes() != null) {
+                totalWorkedMinutes += session.getWorkedMinutes();
+            }
+        }
+
+        // Trường hợp chấm công NGOÀI CA LÀM / NGOÀI KHUNG GIỜ TKB (chỉ áp dụng cho ca ban ngày / TKB):
+        // 1. Check-in sau khi ca/TKB đã kết thúc hẳn
+        // 2. Cả check-in và check-out đều kết thúc trước khi ca/TKB bắt đầu
+        // 3. Quét check-in đơn lẻ quá sớm (> 2 giờ trước giờ bắt đầu ca) và chưa check-out
+        boolean isDayShift = !Boolean.TRUE.equals(shift.getOverNight());
+        if (isDayShift && isOutsideShiftWindow(firstCheckIn, lastCheckOut, expectedStart, expectedEnd)) {
+            return AttendanceCalculationResult.builder()
+                    .lateMinutes(0)
+                    .earlyLeaveMinutes(0)
+                    .workedMinutes(totalWorkedMinutes)
+                    .status(AttendanceStatus.OUTSIDE_SHIFT)
+                    .build();
+        }
+
         // Tính lateMinutes (Cách 2: tính từ giờ bắt đầu ca, không trừ grace period)
         // Ví dụ: ca 08:00, grace=5 phút, check-in 08:06 → lateMinutes = 6 phút
         int lateMinutes = 0;
@@ -67,14 +89,6 @@ public class AttendanceCalculationServiceImpl implements AttendanceCalculationSe
         int earlyLeaveMinutes = 0;
         if (lastCheckOut.isBefore(earlyLeaveLimit)) {
             earlyLeaveMinutes = (int) Duration.between(lastCheckOut, expectedEnd).toMinutes();
-        }
-
-        // Tính workedMinutes tổng hợp từ các sessions
-        int totalWorkedMinutes = 0;
-        for (com.kltn.school_hrm.module.attendance.entity.AttendanceSession session : record.getSessions()) {
-            if (session.getWorkedMinutes() != null) {
-                totalWorkedMinutes += session.getWorkedMinutes();
-            }
         }
 
         // Nếu chỉ có 1 session (không quẹt thẻ ra/vào giữa giờ), tự động trừ giờ nghỉ trưa (nếu có)
@@ -120,10 +134,33 @@ public class AttendanceCalculationServiceImpl implements AttendanceCalculationSe
         return doCalculate(checkIn, checkOut,
                 buildExpectedStart(attendance.getWorkDate(), shift, checkIn),
                 buildExpectedEnd(attendance.getWorkDate(), shift, checkIn),
-                shift.getGraceMinutes(), shift.getBreakMinutes());
+                shift.getGraceMinutes(), shift.getBreakMinutes(), !Boolean.TRUE.equals(shift.getOverNight()));
     }
 
     // ─── private helpers ────────────────────────────────────────────────────
+
+    private boolean isOutsideShiftWindow(
+            LocalDateTime firstCheckIn,
+            LocalDateTime lastCheckOut,
+            LocalDateTime expectedStart,
+            LocalDateTime expectedEnd) {
+        if (firstCheckIn == null || expectedStart == null || expectedEnd == null) {
+            return false;
+        }
+        // Quét vào sau khi ca/TKB đã kết thúc hẳn
+        if (firstCheckIn.isAfter(expectedEnd)) {
+            return true;
+        }
+        // Cả vào và ra đều nằm hoàn toàn trước giờ bắt đầu ca/TKB
+        if (lastCheckOut != null && lastCheckOut.isBefore(expectedStart)) {
+            return true;
+        }
+        // Mới quét vào quá sớm (> 2 giờ trước giờ bắt đầu ca) và chưa có check-out
+        if (lastCheckOut == null && firstCheckIn.isBefore(expectedStart.minusHours(2))) {
+            return true;
+        }
+        return false;
+    }
 
     private AttendanceCalculationResult doCalculate(
             LocalDateTime checkIn,
@@ -131,7 +168,20 @@ public class AttendanceCalculationServiceImpl implements AttendanceCalculationSe
             LocalDateTime expectedStart,
             LocalDateTime expectedEnd,
             Integer graceMinutesCfg,
-            Integer breakMinutesCfg) {
+            Integer breakMinutesCfg,
+            boolean isDayShift) {
+
+        if (isDayShift && isOutsideShiftWindow(checkIn, checkOut, expectedStart, expectedEnd)) {
+            int worked = (checkOut != null && !checkOut.isBefore(checkIn))
+                    ? (int) Duration.between(checkIn, checkOut).toMinutes()
+                    : 0;
+            return AttendanceCalculationResult.builder()
+                    .lateMinutes(0)
+                    .earlyLeaveMinutes(0)
+                    .workedMinutes(worked)
+                    .status(AttendanceStatus.OUTSIDE_SHIFT)
+                    .build();
+        }
 
         int graceMinutes = graceMinutesCfg != null ? graceMinutesCfg : 0;
         LocalDateTime graceLimit = expectedStart.plusMinutes(graceMinutes);

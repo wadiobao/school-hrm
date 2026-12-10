@@ -150,7 +150,9 @@ body {
 /* Table Enhancements */
 .table-responsive {
     border-radius: var(--radius-md);
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: visible;
+    -webkit-overflow-scrolling: touch;
 }
 
 .table thead th {
@@ -240,4 +242,149 @@ body {
 .modal-footer {
     border-top: 1px solid var(--border-color);
     padding: 16px 24px;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+/* =========================================================================
+   RESPONSIVE BREAKPOINTS (Mobile <576 | SM 576-767 | Tablet 768-991 | Laptop 992-1199 | Desktop >=1200)
+   ========================================================================= */
+
+main {
+    min-width: 0;
+    overflow-x: clip;
+}
+
+.top-navbar .page-title-heading {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Tablet & smaller (< 992px) */
+@media (max-width: 991.98px) {
+    .content-wrapper {
+        padding: 18px 20px;
+    }
+
+    .card-header {
+        padding: 12px 16px;
+    }
+
+    .stat-card .card-body {
+        padding: 18px;
+    }
+
+    .nav-pills .nav-link {
+        padding: 0.45rem 0.9rem !important;
+        font-size: 0.875rem;
+    }
+}
+
+/* Mobile & small tablet (< 768px) */
+@media (max-width: 767.98px) {
+    .sidebar {
+        min-height: auto;
+        max-height: 80vh;
+        overflow-y: auto;
+    }
+
+    .sidebar .brand-wrapper {
+        padding: 14px 16px;
+    }
+
+    .sidebar .nav-link {
+        padding: 10px 14px;
+        margin: 2px 8px;
+    }
+
+    .content-wrapper {
+        padding: 14px 14px;
+    }
+
+    .table thead th,
+    .table tbody td {
+        padding: 10px 10px;
+        font-size: 0.84rem;
+    }
+
+    .badge {
+        padding: 4px 9px;
+        font-size: 0.74rem;
+    }
+
+    .btn {
+        padding: 6px 12px;
+        font-size: 0.875rem;
+    }
+
+    .btn-sm {
+        padding: 5px 10px;
+        font-size: 0.8rem;
+    }
+
+    .nav-pills {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 4px;
+    }
+
+    .nav-pills .nav-item {
+        flex: 0 0 auto;
+    }
+
+    .btn-group {
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .btn-group > .btn {
+        border-radius: 6px !important;
+    }
+
+    /* Chuyển border-end trong các card 4 cột thành border-bottom khi stack dọc trên mobile */
+    .card .row > [class*="col-md-"].border-end {
+        border-right: 0 !important;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 10px;
+    }
+}
+
+/* Small mobile (< 576px: 360px - 430px) */
+@media (max-width: 575.98px) {
+    .content-wrapper {
+        padding: 12px 10px;
+    }
+
+    .top-navbar .page-title-heading {
+        font-size: 1.02rem;
+    }
+
+    .stat-card .card-body {
+        padding: 14px;
+    }
+
+    .stat-card .display-6 {
+        font-size: 1.6rem;
+    }
+
+    .modal-header {
+        padding: 14px 16px;
+    }
+
+    .modal-body {
+        padding: 16px;
+    }
+
+    .modal-footer {
+        padding: 12px 16px;
+    }
+
+    .avatar-circle {
+        width: 32px;
+        height: 32px;
+        font-size: 0.78rem;
+    }
 }

@@ -31,6 +31,10 @@ import com.kltn.school_hrm.module.academic.repository.SemesterRepository;
 import com.kltn.school_hrm.module.academic.repository.SubjectRepository;
 import com.kltn.school_hrm.module.attendance.dto.response.AttendanceCalculationResult;
 import com.kltn.school_hrm.module.attendance.entity.Attendance;
+import com.kltn.school_hrm.module.attendance.entity.AttendanceRecord;
+import com.kltn.school_hrm.module.attendance.entity.AttendanceSession;
+import com.kltn.school_hrm.module.attendance.entity.EmployeeShiftAssignment;
+import com.kltn.school_hrm.module.attendance.entity.Shift;
 import com.kltn.school_hrm.module.attendance.service.implement.AttendanceCalculationServiceImpl;
 import com.kltn.school_hrm.module.attendance.service.implement.TimetableScheduleResolver;
 import com.kltn.school_hrm.module.employee.entity.Employee;
@@ -233,5 +237,139 @@ class TimetableCoreIntegrationTest {
         assertTrue(res.isSuccess(), () -> "Expected success but got errors: " + res.getErrors());
         assertEquals(1, res.getTotalRowsRead());
         assertEquals(1, res.getTotalPeriodsImported());
+    }
+
+    @Test
+    void timetable9amOverrides7amShiftEvenOutsideSeededSemesterDateRange() {
+        SemesterRepository semRepo = mock(SemesterRepository.class);
+        TimetableEntryRepository entryRepo = mock(TimetableEntryRepository.class);
+        TimetableScheduleResolver resolver = new TimetableScheduleResolver(semRepo, entryRepo);
+        AttendanceCalculationServiceImpl calcService = new AttendanceCalculationServiceImpl();
+
+        // Học kỳ ACTIVE nằm ở 2025-2026, còn ngày chấm công thực tế là 2026-12-10 (Thứ 5, dow=4)
+        Semester activeSem = Semester.builder()
+                .id(1L).name("HK1 (2025-2026)").status(AcademicStatus.ACTIVE)
+                .startDate(LocalDate.of(2025, 9, 5)).endDate(LocalDate.of(2026, 1, 15))
+                .build();
+
+        Employee teacher = Employee.builder().id(10L).fullName("GV Toán").build();
+        TeachingAssignment ta = TeachingAssignment.builder().id(5L).teacher(teacher).build();
+        Timetable tt = Timetable.builder().id(6L).semester(activeSem).status(TimetableStatus.PUBLISHED).build();
+        TimeSlot p3 = TimeSlot.builder().id(3L).periodNumber(3).startTime(LocalTime.of(9, 0)).endTime(LocalTime.of(9, 45)).build();
+        TimeSlot p4 = TimeSlot.builder().id(4L).periodNumber(4).startTime(LocalTime.of(9, 50)).endTime(LocalTime.of(10, 35)).build();
+
+        // Ca cố định 07:00 - 17:00 được gán sẵn bởi DataInitializer
+        Shift caHc = Shift.builder().code("CA-HC").name("Ca Hành chính")
+                .startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(17, 0))
+                .graceMinutes(15).breakMinutes(90).overNight(false).isActive(true).build();
+        EmployeeShiftAssignment asg = EmployeeShiftAssignment.builder().employee(teacher).shift(caHc).build();
+
+        when(semRepo.findAll()).thenReturn(List.of(activeSem));
+        when(entryRepo.findEntriesBySemesterAndStatus(1L, TimetableStatus.PUBLISHED)).thenReturn(List.of(
+                TimetableEntry.builder().timetable(tt).teachingAssignment(ta).dayOfWeek(4).timeSlot(p3).build(),
+                TimetableEntry.builder().timetable(tt).teachingAssignment(ta).dayOfWeek(4).timeSlot(p4).build()
+        ));
+
+        LocalDate testDate = LocalDate.of(2026, 12, 10); // Thursday (dow=4)
+        TimetableScheduleResolver.ResolvedSchedule resolved = resolver.resolveSchedule(10L, testDate, asg);
+
+        assertTrue(resolved.fromTimetable());
+        assertFalse(resolved.freeTimetableDay());
+        assertNotNull(resolved.effectiveShift());
+        assertEquals(LocalTime.of(9, 0), resolved.effectiveShift().getStartTime());
+        assertEquals(LocalTime.of(10, 35), resolved.effectiveShift().getEndTime());
+
+        // Quét vào lúc 08:55, ra lúc 10:40 -> ĐÚNG GIỜ theo TKB 09:00 (không bị tính muộn 115 phút theo ca 07:00)
+        AttendanceRecord rec = AttendanceRecord.builder()
+                .employee(teacher).workDate(testDate)
+                .firstCheckIn(LocalDateTime.of(2026, 12, 10, 8, 55))
+                .lastCheckOut(LocalDateTime.of(2026, 12, 10, 10, 40))
+                .sessions(List.of(AttendanceSession.builder()
+                        .checkIn(LocalDateTime.of(2026, 12, 10, 8, 55))
+                        .checkOut(LocalDateTime.of(2026, 12, 10, 10, 40))
+                        .workedMinutes(105).build()))
+                .build();
+        AttendanceCalculationResult calc = calcService.calculateFromRecord(rec, resolved.effectiveShift());
+        assertEquals(AttendanceStatus.PRESENT, calc.getStatus());
+        assertEquals(0, calc.getLateMinutes());
+        assertEquals(0, calc.getEarlyLeaveMinutes());
+    }
+
+    @Test
+    void checkInOutOutsideShiftIsClassifiedAsOutsideShiftWithZeroLatePenalty() {
+        AttendanceCalculationServiceImpl calcService = new AttendanceCalculationServiceImpl();
+        Shift shift = Shift.builder().code("CA-HC").name("Ca Hành chính")
+                .startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(17, 0))
+                .graceMinutes(15).breakMinutes(90).overNight(false).isActive(true).build();
+        Employee emp = Employee.builder().id(10L).fullName("GV A").build();
+        LocalDate d = LocalDate.of(2026, 12, 10);
+
+        // Case 1: Quét tối ngoài giờ hành chính (19:30 -> 20:00)
+        AttendanceRecord eveningRec = AttendanceRecord.builder()
+                .employee(emp).workDate(d)
+                .firstCheckIn(LocalDateTime.of(2026, 12, 10, 19, 30))
+                .lastCheckOut(LocalDateTime.of(2026, 12, 10, 20, 0))
+                .sessions(List.of(AttendanceSession.builder()
+                        .checkIn(LocalDateTime.of(2026, 12, 10, 19, 30))
+                        .checkOut(LocalDateTime.of(2026, 12, 10, 20, 0))
+                        .workedMinutes(30).build()))
+                .build();
+        AttendanceCalculationResult eveningCalc = calcService.calculateFromRecord(eveningRec, shift);
+        assertEquals(AttendanceStatus.OUTSIDE_SHIFT, eveningCalc.getStatus());
+        assertEquals(0, eveningCalc.getLateMinutes());
+        assertEquals(0, eveningCalc.getEarlyLeaveMinutes());
+        assertEquals(30, eveningCalc.getWorkedMinutes());
+
+        // Case 2: Quét sáng sớm trước giờ làm (05:30 -> 06:15)
+        AttendanceRecord earlyRec = AttendanceRecord.builder()
+                .employee(emp).workDate(d)
+                .firstCheckIn(LocalDateTime.of(2026, 12, 10, 5, 30))
+                .lastCheckOut(LocalDateTime.of(2026, 12, 10, 6, 15))
+                .sessions(List.of(AttendanceSession.builder()
+                        .checkIn(LocalDateTime.of(2026, 12, 10, 5, 30))
+                        .checkOut(LocalDateTime.of(2026, 12, 10, 6, 15))
+                        .workedMinutes(45).build()))
+                .build();
+        AttendanceCalculationResult earlyCalc = calcService.calculateFromRecord(earlyRec, shift);
+        assertEquals(AttendanceStatus.OUTSIDE_SHIFT, earlyCalc.getStatus());
+        assertEquals(0, earlyCalc.getLateMinutes());
+        assertEquals(0, earlyCalc.getEarlyLeaveMinutes());
+        assertEquals(45, earlyCalc.getWorkedMinutes());
+    }
+
+    @Test
+    void sessionSlotResolverIdentifiesExactTimetablePeriodOrOutsideShift() {
+        SemesterRepository semRepo = mock(SemesterRepository.class);
+        TimetableEntryRepository entryRepo = mock(TimetableEntryRepository.class);
+        TimetableScheduleResolver resolver = new TimetableScheduleResolver(semRepo, entryRepo);
+
+        Semester sem = Semester.builder()
+                .id(1L).name("HK1").status(AcademicStatus.ACTIVE)
+                .startDate(LocalDate.of(2025, 9, 5)).endDate(LocalDate.of(2026, 1, 15)).build();
+        Employee teacher = Employee.builder().id(10L).fullName("GV Toán").build();
+        SchoolClass sc = SchoolClass.builder().id(1L).name("10A1").build();
+        TeachingAssignment ta = TeachingAssignment.builder().id(5L).teacher(teacher).schoolClass(sc).subjectName("Toán").build();
+        Timetable tt = Timetable.builder().id(6L).semester(sem).status(TimetableStatus.PUBLISHED).build();
+        TimeSlot p3 = TimeSlot.builder().id(3L).periodNumber(3).startTime(LocalTime.of(9, 0)).endTime(LocalTime.of(9, 45)).build();
+        TimeSlot p4 = TimeSlot.builder().id(4L).periodNumber(4).startTime(LocalTime.of(9, 50)).endTime(LocalTime.of(10, 35)).build();
+
+        when(semRepo.findAll()).thenReturn(List.of(sem));
+        when(entryRepo.findEntriesBySemesterAndStatus(1L, TimetableStatus.PUBLISHED)).thenReturn(List.of(
+                TimetableEntry.builder().timetable(tt).teachingAssignment(ta).dayOfWeek(4).timeSlot(p3).build(),
+                TimetableEntry.builder().timetable(tt).teachingAssignment(ta).dayOfWeek(4).timeSlot(p4).build()
+        ));
+
+        LocalDate thu = LocalDate.of(2026, 12, 10); // Thursday (dow=4)
+        TimetableScheduleResolver.SessionSlotInfo inSlot = resolver.resolveSessionSlot(
+                10L, thu, LocalDateTime.of(2026, 12, 10, 8, 55), LocalDateTime.of(2026, 12, 10, 10, 40), null);
+        assertFalse(inSlot.outsideShift());
+        assertEquals("TIMETABLE", inSlot.source());
+        assertTrue(inSlot.label().contains("Tiết 3–4"));
+        assertTrue(inSlot.label().contains("10A1 - Toán"));
+
+        TimetableScheduleResolver.SessionSlotInfo outSlot = resolver.resolveSessionSlot(
+                10L, thu, LocalDateTime.of(2026, 12, 10, 19, 30), LocalDateTime.of(2026, 12, 10, 20, 0), null);
+        assertTrue(outSlot.outsideShift());
+        assertTrue(outSlot.label().contains("Ngoài khung giờ"));
     }
 }

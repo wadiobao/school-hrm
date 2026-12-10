@@ -63,7 +63,7 @@
 
         <!-- SECTION 1: HỢP ĐỒNG ĐANG HIỆU LỰC (CURRENT CONTRACT) -->
         <div class="card mb-4 border-0 shadow-sm" id="current-contract-card">
-            <div class="card-header bg-white py-3 border-0 d-flex align-items-center justify-content-between">
+            <div class="card-header bg-white py-3 border-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="d-flex align-items-center">
                     <i class="bi bi-file-earmark-check-fill text-success fs-4 me-2"></i>
                     <div>
@@ -71,7 +71,7 @@
                         <small class="text-muted">Áp dụng cho kỳ tính lương và quyền lợi hiện hành</small>
                     </div>
                 </div>
-                <div class="d-flex gap-2" id="current-contract-actions">
+                <div class="d-flex flex-wrap gap-2" id="current-contract-actions">
                     <!-- Action buttons injected by JS for HR/Admin -->
                 </div>
             </div>
@@ -101,7 +101,6 @@
                                 <th>Vị trí / Chức danh</th>
                                 <th>Mức lương Gross</th>
                                 <th>Phụ cấp & Thưởng</th>
-                                <th>Phạt đi muộn</th>
                                 <th>Thời hạn hợp đồng</th>
                                 <th>Trạng thái</th>
                                 <th class="text-end pe-4">Thao tác</th>
@@ -109,7 +108,7 @@
                         </thead>
                         <tbody id="contract-history-table-body">
                             <tr>
-                                <td colspan="9" class="text-center py-5 text-muted">Đang tải lịch sử hợp đồng...</td>
+                                <td colspan="8" class="text-center py-5 text-muted">Đang tải lịch sử hợp đồng...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -185,11 +184,11 @@
                                     <input type="number" id="c-form-relocation" class="form-control" min="0" value="0">
                                 </div>
 
-                                <!-- Chế độ Thưởng & Phạt đi muộn tự điền -->
+                                <!-- Chế độ Thưởng tự điền -->
                                 <div class="col-12">
                                     <div class="p-3 rounded-3 bg-light border">
                                         <div class="fw-bold text-primary small text-uppercase mb-2">
-                                            <i class="bi bi-stars me-1"></i>Chế độ Thưởng & Phạt đi muộn theo Hợp đồng (Tự điền)
+                                            <i class="bi bi-stars me-1"></i>Chế độ Thưởng theo Hợp đồng (Tự điền)
                                         </div>
                                         <div class="row g-3">
                                             <div class="col-md-5">
@@ -200,19 +199,6 @@
                                             <div class="col-md-7">
                                                 <label class="form-label small fw-semibold">Tên / Ghi chú khoản thưởng</label>
                                                 <input type="text" id="c-form-bonus-desc" class="form-control form-control-sm" maxlength="200" placeholder="VD: Thưởng chuyên môn / hiệu quả giảng dạy">
-                                            </div>
-
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold text-danger">Hình thức tính phạt đi muộn</label>
-                                                <select id="c-form-penalty-type" class="form-select form-select-sm" onchange="onContractPenaltyTypeChange('c-form')">
-                                                    <option value="PER_OCCURRENCE">Phạt theo mỗi lần (ngày) đi muộn</option>
-                                                    <option value="PER_MINUTE">Phạt theo mỗi phút đi muộn</option>
-                                                </select>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold text-danger" id="c-form-penalty-amount-label">Đơn giá phạt đi muộn (VNĐ / lần)</label>
-                                                <input type="number" id="c-form-penalty-amount" class="form-control form-control-sm" min="0" step="10000" value="0" placeholder="VD: 50000">
-                                                <div class="form-text" style="font-size: 0.72rem;">Đối chiếu tự động từ dữ liệu Điểm danh khi tính lương.</div>
                                             </div>
                                         </div>
                                     </div>
@@ -378,13 +364,13 @@
                 </div>
             </div>
         </div>
-        <!-- MODAL 6: CẬP NHẬT CHẾ ĐỘ THƯỞNG & PHẠT CHO HỢP ĐỒNG HIỆN HÀNH -->
+        <!-- MODAL 6: CẬP NHẬT CHẾ ĐỘ THƯỞNG CHO HỢP ĐỒNG HIỆN HÀNH -->
         <div class="modal fade" id="editBonusPenaltyModal" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
                         <h5 class="modal-title fw-bold">
-                            <i class="bi bi-sliders text-primary me-2"></i>Cập nhật Thưởng & Phạt: <span id="bp-modal-contract-num" class="text-primary">--</span>
+                            <i class="bi bi-stars text-success me-2"></i>Cập nhật Chế độ Thưởng: <span id="bp-modal-contract-num" class="text-primary">--</span>
                         </h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
@@ -395,29 +381,16 @@
                                 <label class="form-label fw-semibold small text-success">Mức thưởng cố định mỗi kỳ lương</label>
                                 <input type="number" id="bp-bonus-amount" class="form-control" min="0" step="50000" value="0">
                             </div>
-                            <div class="mb-3">
+                            <div class="mb-2">
                                 <label class="form-label fw-semibold small">Tên / Ghi chú khoản thưởng</label>
                                 <input type="text" id="bp-bonus-desc" class="form-control" maxlength="200" placeholder="VD: Thưởng chuyên môn theo hợp đồng">
-                            </div>
-                            <hr>
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold small text-danger">Hình thức tính phạt đi muộn</label>
-                                <select id="bp-penalty-type" class="form-select" onchange="onContractPenaltyTypeChange('bp')">
-                                    <option value="PER_OCCURRENCE">Phạt theo mỗi lần (ngày) đi muộn</option>
-                                    <option value="PER_MINUTE">Phạt theo mỗi phút đi muộn</option>
-                                </select>
-                            </div>
-                            <div class="mb-2">
-                                <label class="form-label fw-semibold small text-danger" id="bp-penalty-amount-label">Đơn giá phạt đi muộn (VNĐ / lần)</label>
-                                <input type="number" id="bp-penalty-amount" class="form-control" min="0" step="10000" value="0">
-                                <div class="form-text small">Hệ thống sẽ đối chiếu số lần hoặc số phút đi muộn từ bảng Điểm danh trong kỳ lương để khấu trừ tự động.</div>
                             </div>
                         </form>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
                         <button type="button" class="btn btn-primary fw-semibold" onclick="saveBonusPenaltyUpdate()">
-                            <i class="bi bi-check-lg me-1"></i> Lưu chế độ Thưởng & Phạt
+                            <i class="bi bi-check-lg me-1"></i> Lưu chế độ Thưởng
                         </button>
                     </div>
                 </div>
@@ -686,7 +659,7 @@
                 if (canEdit) {
                     actionsContainer.innerHTML = `
                         <button class="btn btn-sm btn-outline-success" onclick="openBonusPenaltyModal(${c.id})">
-                            <i class="bi bi-sliders me-1"></i> Thưởng & Phạt
+                            <i class="bi bi-stars me-1"></i> Cập nhật Thưởng
                         </button>
                         <button class="btn btn-sm btn-outline-warning" onclick="openChangeSalaryModal(${c.id}, ${c.grossSalary}, '${c.contractNumber}')">
                             <i class="bi bi-cash-coin me-1"></i> Điều chỉnh lương
@@ -715,10 +688,6 @@
                 const bonusText = (c.bonusAmount && c.bonusAmount > 0)
                     ? `<span class="text-success fw-semibold">+${formatVnd(c.bonusAmount)}</span> <span class="text-muted">(${c.bonusDescription || 'Thưởng HĐ'})</span>`
                     : '<span class="text-muted">0 ₫</span>';
-                const penaltyUnit = c.latePenaltyType === 'PER_MINUTE' ? '/ phút muộn' : '/ lần muộn';
-                const penaltyText = (c.latePenaltyAmount && c.latePenaltyAmount > 0)
-                    ? `<span class="text-danger fw-semibold">-${formatVnd(c.latePenaltyAmount)} ${penaltyUnit}</span>`
-                    : '<span class="text-muted">Không phạt (0 ₫)</span>';
 
                 container.innerHTML = `
                     <div class="p-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25">
@@ -740,9 +709,8 @@
                                 <small class="d-block mt-1">Thưởng: ${bonusText}</small>
                             </div>
                             <div class="col-md-3">
-                                <div class="text-muted small">Thời hạn & Nội quy đi muộn:</div>
+                                <div class="text-muted small">Thời hạn hợp đồng:</div>
                                 <div class="fw-semibold text-dark mt-1">${dateText}</div>
-                                <small class="d-block mt-1">Phạt trễ: ${penaltyText}</small>
                             </div>
                         </div>
                     </div>
@@ -754,7 +722,7 @@
                 document.getElementById('stat-total-contracts').textContent = `${contracts.length} hợp đồng`;
 
                 if (contracts.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">Chưa có bản ghi hợp đồng nào trong lịch sử</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="8" class="text-center py-5 text-muted">Chưa có bản ghi hợp đồng nào trong lịch sử</td></tr>';
                     return;
                 }
 
@@ -783,12 +751,6 @@
                         allowBonusHtml = `<div class="small">${parts.join('')}</div>`;
                     }
 
-                    const penaltyVal = c.latePenaltyAmount || 0;
-                    const penaltyUnitShort = c.latePenaltyType === 'PER_MINUTE' ? '/phút' : '/lần';
-                    const penaltyHtml = penaltyVal > 0
-                        ? `<span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle">-${formatVnd(penaltyVal)}${penaltyUnitShort}</span>`
-                        : '<span class="text-muted small">0 ₫</span>';
-
                     return `
                         <tr class="${isCurr ? 'table-success bg-opacity-25' : ''}">
                             <td class="fw-bold">${c.contractNumber}</td>
@@ -796,7 +758,6 @@
                             <td>${c.positionName || 'N/A'}</td>
                             <td class="fw-semibold text-success">${formatVnd(c.grossSalary)}</td>
                             <td>${allowBonusHtml}</td>
-                            <td>${penaltyHtml}</td>
                             <td class="small">${dateText}</td>
                             <td>${statusBadge}</td>
                             <td class="text-end pe-4">
@@ -858,15 +819,13 @@
                 document.getElementById('c-form-is-renew').value = isRenew ? 'true' : 'false';
                 document.getElementById('c-form-bonus-amount').value = 0;
                 document.getElementById('c-form-bonus-desc').value = '';
-                document.getElementById('c-form-penalty-type').value = 'PER_OCCURRENCE';
-                document.getElementById('c-form-penalty-amount').value = 0;
 
                 if (isRenew && activeContractObj) {
                     document.getElementById('contractModalTitle').innerHTML = 
                         '<i class="bi bi-arrow-repeat text-primary me-2"></i>Gia hạn / Ký mới Hợp đồng (Từ HĐ ' + activeContractObj.contractNumber + ')';
                     document.getElementById('c-form-renew-from-id').value = activeContractObj.id;
 
-                    // Kế thừa chức vụ, mức lương, phụ cấp & chế độ thưởng/phạt cũ làm gợi ý
+                    // Kế thừa chức vụ, mức lương, phụ cấp & chế độ thưởng cũ làm gợi ý
                     if (activeContractObj.positionId) document.getElementById('c-form-position').value = activeContractObj.positionId;
                     if (activeContractObj.grossSalary) document.getElementById('c-form-gross').value = activeContractObj.grossSalary;
                     if (activeContractObj.housingAllowance) document.getElementById('c-form-housing').value = activeContractObj.housingAllowance;
@@ -874,8 +833,6 @@
                     if (activeContractObj.relocationAllowance) document.getElementById('c-form-relocation').value = activeContractObj.relocationAllowance;
                     if (activeContractObj.bonusAmount != null) document.getElementById('c-form-bonus-amount').value = activeContractObj.bonusAmount;
                     if (activeContractObj.bonusDescription) document.getElementById('c-form-bonus-desc').value = activeContractObj.bonusDescription;
-                    if (activeContractObj.latePenaltyType) document.getElementById('c-form-penalty-type').value = activeContractObj.latePenaltyType;
-                    if (activeContractObj.latePenaltyAmount != null) document.getElementById('c-form-penalty-amount').value = activeContractObj.latePenaltyAmount;
                     document.getElementById('c-form-type').value = 'FIXED_TERM';
 
                     // Gợi ý ngày bắt đầu = ngày kết thúc hợp đồng cũ + 1 ngày
@@ -898,7 +855,6 @@
                 }
 
                 onContractTypeChange();
-                onContractPenaltyTypeChange('c-form');
                 openModal('contractModal');
             }
 
@@ -917,8 +873,6 @@
                 const relocationAllowance = parseFloat(document.getElementById('c-form-relocation').value) || 0;
                 const bonusAmount = parseFloat(document.getElementById('c-form-bonus-amount').value) || 0;
                 const bonusDescription = document.getElementById('c-form-bonus-desc').value.trim();
-                const latePenaltyType = document.getElementById('c-form-penalty-type').value;
-                const latePenaltyAmount = parseFloat(document.getElementById('c-form-penalty-amount').value) || 0;
                 const startDate = document.getElementById('c-form-start-date').value;
                 const endDate = type === 'INDEFINITE_TERM' ? null : document.getElementById('c-form-end-date').value;
 
@@ -944,8 +898,7 @@
                     relocationAllowance: relocationAllowance,
                     bonusAmount: bonusAmount,
                     bonusDescription: bonusDescription || null,
-                    latePenaltyType: latePenaltyType,
-                    latePenaltyAmount: latePenaltyAmount,
+                    latePenaltyAmount: 0,
                     startDate: startDate,
                     endDate: endDate
                 };
@@ -1041,14 +994,6 @@
                             <span class="fw-bold text-success">+${formatVnd(c.bonusAmount || 0)}${c.bonusDescription ? ' (' + c.bonusDescription + ')' : ''}</span>
                         </li>
                         <li class="list-group-item d-flex justify-content-between">
-                            <span class="text-muted">Quy định phạt đi muộn:</span>
-                            <span class="fw-bold text-danger">
-                                ${(c.latePenaltyAmount && c.latePenaltyAmount > 0)
-                                    ? `-${formatVnd(c.latePenaltyAmount)} / ${c.latePenaltyType === 'PER_MINUTE' ? 'phút muộn' : 'lần muộn'}`
-                                    : '0 ₫ (Không áp dụng phạt)'}
-                            </span>
-                        </li>
-                        <li class="list-group-item d-flex justify-content-between">
                             <span class="text-muted">Ngày bắt đầu:</span>
                             <span class="fw-semibold">${formatDate(c.startDate)}</span>
                         </li>
@@ -1086,9 +1031,6 @@
                 document.getElementById('bp-modal-contract-num').textContent = c.contractNumber;
                 document.getElementById('bp-bonus-amount').value = c.bonusAmount != null ? c.bonusAmount : 0;
                 document.getElementById('bp-bonus-desc').value = c.bonusDescription || '';
-                document.getElementById('bp-penalty-type').value = c.latePenaltyType || 'PER_OCCURRENCE';
-                document.getElementById('bp-penalty-amount').value = c.latePenaltyAmount != null ? c.latePenaltyAmount : 0;
-                onContractPenaltyTypeChange('bp');
                 openModal('editBonusPenaltyModal');
             }
 
@@ -1114,8 +1056,7 @@
                     relocationAllowance: c.relocationAllowance || 0,
                     bonusAmount: parseFloat(document.getElementById('bp-bonus-amount').value) || 0,
                     bonusDescription: document.getElementById('bp-bonus-desc').value.trim(),
-                    latePenaltyType: document.getElementById('bp-penalty-type').value,
-                    latePenaltyAmount: parseFloat(document.getElementById('bp-penalty-amount').value) || 0
+                    latePenaltyAmount: 0
                 };
 
                 try {
@@ -1123,7 +1064,7 @@
                         method: 'PUT',
                         body: JSON.stringify(payload)
                     });
-                    showAlert('Đã cập nhật chế độ Thưởng & Phạt đi muộn của hợp đồng!', 'success');
+                    showAlert('Đã cập nhật chế độ Thưởng của hợp đồng!', 'success');
                     closeModal('editBonusPenaltyModal');
                     if (isManager) {
                         reloadCurrentEmployeeContracts();

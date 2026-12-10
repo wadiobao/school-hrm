@@ -83,11 +83,16 @@ function showAlert(message, type = 'success') {
     }, 4500);
 }
 
-// Format Date Utility
+// Format Date Utility (tránh lệch ngày do UTC khi parse YYYY-MM-DD bằng new Date)
 function formatDate(dateStr) {
     if (!dateStr) return 'N/A';
     try {
-        const d = new Date(dateStr);
+        const s = String(dateStr).trim();
+        const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) {
+            return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+        }
+        const d = new Date(s);
         if (isNaN(d.getTime())) return dateStr;
         return d.toLocaleDateString('vi-VN');
     } catch (e) {

@@ -2,6 +2,7 @@ package com.kltn.school_hrm.module.attendance.service.implement;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -35,6 +36,8 @@ import lombok.RequiredArgsConstructor;
 @Transactional(rollbackFor = Exception.class)
 public class AttendanceServiceImpl implements AttendanceService {
 
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private final AttendanceRepository attendanceRepository;
     private final EmployeeRepository employeeRepository;
     private final EmployeeShiftAssignmentRepository assignmentRepository;
@@ -48,7 +51,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         Employee employee = employeeRepository.findById(request.getEmployeeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên với ID: " + request.getEmployeeId()));
 
-        LocalDateTime checkInTime = request.getCheckInTime() != null ? request.getCheckInTime() : LocalDateTime.now();
+        LocalDateTime checkInTime = request.getCheckInTime() != null ? request.getCheckInTime() : LocalDateTime.now(VN_ZONE);
         LocalDate workDate = aggregationService.resolveBusinessDate(employee.getId(), checkInTime);
 
         // 2. Xác định khung giờ chuẩn: ưu tiên TKB PUBLISHED, fallback về ca làm việc cố định
@@ -60,10 +63,6 @@ public class AttendanceServiceImpl implements AttendanceService {
 
         TimetableScheduleResolver.ResolvedSchedule resolved = timetableScheduleResolver.resolveSchedule(
                 employee.getId(), workDate, assignment);
-
-        if (resolved.effectiveShift() == null && !resolved.freeTimetableDay()) {
-            throw new BusinessException("Nhân viên không có lịch phân công ca làm việc hay lịch TKB nào cho ngày " + workDate);
-        }
 
         Shift shift = resolved.effectiveShift();
         if (shift != null && !Boolean.TRUE.equals(shift.getIsActive())) {
@@ -91,14 +90,14 @@ public class AttendanceServiceImpl implements AttendanceService {
             attendance.setDeviceId(request.getDeviceId());
         }
 
-        // 5. Tính toán sơ bộ trạng thái check-in (ví dụ xem có muộn không)
+        // 5. Tính toán sơ bộ trạng thái check-in (ví dụ xem có muộn hoặc ngoài ca không)
         if (shift != null) {
             AttendanceCalculationResult calcResult = calculationService.calculate(attendance, shift);
             attendance.setLateMinutes(calcResult.getLateMinutes());
             attendance.setStatus(calcResult.getStatus());
         } else {
             attendance.setLateMinutes(0);
-            attendance.setStatus(AttendanceStatus.PRESENT);
+            attendance.setStatus(AttendanceStatus.OUTSIDE_SHIFT);
         }
 
         attendance = attendanceRepository.save(attendance);
@@ -107,7 +106,7 @@ public class AttendanceServiceImpl implements AttendanceService {
 
     @Override
     public AttendanceResponse checkOut(CheckOutRequest request) {
-        LocalDateTime checkOutTime = request.getCheckOutTime() != null ? request.getCheckOutTime() : LocalDateTime.now();
+        LocalDateTime checkOutTime = request.getCheckOutTime() != null ? request.getCheckOutTime() : LocalDateTime.now(VN_ZONE);
         LocalDate workDate = request.getWorkDate() != null
                 ? request.getWorkDate()
                 : aggregationService.resolveBusinessDate(request.getEmployeeId(), checkOutTime);
@@ -154,7 +153,7 @@ public class AttendanceServiceImpl implements AttendanceService {
         } else {
             attendance.setLateMinutes(0);
             attendance.setEarlyLeaveMinutes(0);
-            attendance.setStatus(AttendanceStatus.PRESENT);
+            attendance.setStatus(AttendanceStatus.OUTSIDE_SHIFT);
         }
 
         attendance = attendanceRepository.save(attendance);

@@ -10,19 +10,19 @@
         <div class="card mb-4 border-0 shadow-sm">
             <div class="card-body">
                 <div class="row g-3 align-items-center">
-                    <div class="col-md-5">
+                    <div class="col-12 col-md-6 col-lg-5">
                         <div class="input-group">
                             <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                             <input type="text" id="filter-keyword" class="form-control border-start-0 ps-0" 
                                    placeholder="Tìm theo Mã NV, Tên hoặc Email..." onkeyup="if(event.key==='Enter') applyFilters()">
                         </div>
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-12 col-md-6 col-lg-4">
                         <select id="filter-department" class="form-select" onchange="applyFilters()">
                             <option value="">-- Tất cả Phòng ban / Khoa --</option>
                         </select>
                     </div>
-                    <div class="col-md-3 d-flex justify-content-end gap-2">
+                    <div class="col-12 col-lg-3 d-flex flex-wrap justify-content-lg-end gap-2">
                         <button class="btn btn-outline-secondary" onclick="resetFilters()">
                             <i class="bi bi-arrow-counterclockwise"></i> Đặt lại
                         </button>
@@ -59,7 +59,7 @@
                 </div>
 
                 <!-- Pagination -->
-                <div class="p-3 border-top d-flex justify-content-between align-items-center">
+                <div class="p-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div class="text-muted small" id="pagination-info">Hiển thị 0 kết quả</div>
                     <nav>
                         <ul class="pagination pagination-sm mb-0" id="pagination-nav"></ul>

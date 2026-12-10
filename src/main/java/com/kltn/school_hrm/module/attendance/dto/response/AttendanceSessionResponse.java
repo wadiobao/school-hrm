@@ -12,4 +12,7 @@ public class AttendanceSessionResponse {
     private LocalDateTime checkIn;
     private LocalDateTime checkOut;
     private Integer workedMinutes;
+    private String scheduleSlotLabel;
+    private String scheduleSource; // TIMETABLE, SHIFT, NONE
+    private Boolean outsideShift;
 }

@@ -65,10 +65,10 @@ public class TimetableAttendanceSyncListener {
                     att.setLateMinutes(res.getLateMinutes());
                     att.setEarlyLeaveMinutes(res.getEarlyLeaveMinutes());
                     att.setStatus(res.getStatus());
-                } else if (resolved.freeTimetableDay()) {
+                } else {
                     att.setLateMinutes(0);
                     att.setEarlyLeaveMinutes(0);
-                    att.setStatus(AttendanceStatus.PRESENT);
+                    att.setStatus(AttendanceStatus.OUTSIDE_SHIFT);
                 }
                 attendanceRepository.save(att);
                 updatedCount++;
@@ -92,10 +92,18 @@ public class TimetableAttendanceSyncListener {
                     rec.setEarlyLeaveMinutes(res.getEarlyLeaveMinutes());
                     rec.setWorkedMinutes(res.getWorkedMinutes());
                     rec.setStatus(res.getStatus());
-                } else if (resolved.freeTimetableDay()) {
+                    if (res.getStatus() == AttendanceStatus.OUTSIDE_SHIFT) {
+                        rec.setNote("Chấm công ngoài khung giờ " + resolved.label());
+                    } else if (rec.getNote() != null && rec.getNote().startsWith("Chấm công ngoài")) {
+                        rec.setNote(null);
+                    }
+                } else {
                     rec.setLateMinutes(0);
                     rec.setEarlyLeaveMinutes(0);
-                    rec.setStatus(AttendanceStatus.PRESENT);
+                    rec.setStatus(AttendanceStatus.OUTSIDE_SHIFT);
+                    rec.setNote(resolved.freeTimetableDay()
+                            ? "Chấm công ngoài lịch TKB (ngày không có tiết dạy)"
+                            : "Chấm công ngoài ca làm / ngày nghỉ");
                 }
                 attendanceRecordRepository.save(rec);
                 updatedCount++;

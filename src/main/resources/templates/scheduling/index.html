@@ -72,7 +72,7 @@
                                     <option value="">-- Chọn lớp học --</option>
                                 </select>
                             </div>
-                            <div class="col-md-3 d-flex gap-2">
+                            <div class="col-12 col-lg-3 d-flex flex-wrap gap-2">
                                 <button class="btn btn-outline-primary btn-sm flex-grow-1" onclick="loadTimetableForSelectedClass()">
                                     <i class="bi bi-search me-1"></i> Xem TKB theo lớp
                                 </button>
@@ -227,6 +227,14 @@
                                     <i class="bi bi-archive me-1"></i>TKB cũ <span id="badge-archived-count" class="badge bg-secondary ms-1 d-none">0</span>
                                 </button>
                             </div>
+                            <div class="btn-group btn-group-sm ms-1" role="group" aria-label="Chế độ xem ngày">
+                                <button type="button" class="btn btn-outline-primary active" id="btn-view-day-week" onclick="switchTeacherDayMode('WEEK')">
+                                    <i class="bi bi-calendar-week me-1"></i>Cả tuần
+                                </button>
+                                <button type="button" class="btn btn-outline-primary" id="btn-view-day-today" onclick="switchTeacherDayMode('TODAY')">
+                                    <i class="bi bi-calendar-event me-1"></i>Hôm nay
+                                </button>
+                            </div>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
                             <button class="btn btn-warning btn-sm fw-semibold text-dark d-none" id="btn-publish-semester-drafts" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="publishAllSemesterDrafts()">
@@ -244,17 +252,17 @@
                         </div>
                     </div>
                     <div class="card-body p-0">
-                        <div class="table-responsive">
+                        <div class="table-responsive teacher-schedule-scroll-wrap">
                             <table class="table table-bordered table-hover align-middle m-0 teacher-schedule-table" id="teacherScheduleTable">
-                                <thead class="table-light text-center small text-uppercase fw-bold">
+                                <thead class="table-light text-center small text-uppercase fw-bold" id="teacherScheduleTableHead">
                                     <tr>
-                                        <th style="width: 220px; min-width: 200px;">Giáo viên</th>
-                                        <th style="min-width: 170px;">Thứ 2</th>
-                                        <th style="min-width: 170px;">Thứ 3</th>
-                                        <th style="min-width: 170px;">Thứ 4</th>
-                                        <th style="min-width: 170px;">Thứ 5</th>
-                                        <th style="min-width: 170px;">Thứ 6</th>
-                                        <th style="min-width: 170px;">Thứ 7</th>
+                                        <th class="teacher-schedule-sticky-col" style="width: 220px; min-width: 210px;">Giáo viên</th>
+                                        <th style="min-width: 190px;">Thứ 2</th>
+                                        <th style="min-width: 190px;">Thứ 3</th>
+                                        <th style="min-width: 190px;">Thứ 4</th>
+                                        <th style="min-width: 190px;">Thứ 5</th>
+                                        <th style="min-width: 190px;">Thứ 6</th>
+                                        <th style="min-width: 190px;">Thứ 7</th>
                                     </tr>
                                 </thead>
                                 <tbody id="teacherScheduleTableBody">
@@ -661,9 +669,43 @@
             .empty-cell-btn:hover {
                 opacity: 1;
             }
+            .teacher-schedule-scroll-wrap {
+                overflow-x: auto !important;
+                overflow-y: visible;
+                max-width: 100%;
+                -webkit-overflow-scrolling: touch;
+            }
+            .teacher-schedule-table {
+                width: max-content;
+                min-width: 100%;
+            }
             .teacher-schedule-table th, .teacher-schedule-table td {
                 vertical-align: top;
                 padding: 8px;
+            }
+            .teacher-schedule-sticky-col {
+                position: sticky;
+                left: 0;
+                z-index: 2;
+                background-color: #f8fafc !important;
+                box-shadow: 2px 0 6px rgba(15, 23, 42, 0.06);
+            }
+            .teacher-today-header {
+                background-color: rgba(13, 110, 253, 0.12) !important;
+                color: #0d6efd !important;
+                border-bottom: 2px solid #0d6efd !important;
+            }
+            .teacher-today-col {
+                background-color: rgba(13, 110, 253, 0.04) !important;
+            }
+            @media (max-width: 575.98px) {
+                .teacher-schedule-sticky-col {
+                    width: 138px !important;
+                    min-width: 138px !important;
+                }
+                .teacher-schedule-sticky-col .text-truncate {
+                    max-width: 122px !important;
+                }
             }
             .teacher-period-card {
                 background: #ffffff;
@@ -1302,6 +1344,34 @@
             }
 
             let selectedTeacherScheduleStatus = '';
+            let selectedTeacherDayMode = 'WEEK'; // 'WEEK' hoặc 'TODAY'
+
+            function getTodayIsoDayInfo() {
+                const now = new Date();
+                const jsDay = now.getDay(); // 0=CN, 1=T2..6=T7
+                const isoDay = jsDay === 0 ? 7 : jsDay; // 1=T2..6=T7, 7=CN
+                const dd = String(now.getDate()).padStart(2, '0');
+                const mm = String(now.getMonth() + 1).padStart(2, '0');
+                const yyyy = now.getFullYear();
+                const dayNames = { 1: 'Thứ 2', 2: 'Thứ 3', 3: 'Thứ 4', 4: 'Thứ 5', 5: 'Thứ 6', 6: 'Thứ 7', 7: 'Chủ nhật' };
+                return {
+                    isoDay,
+                    dayLabel: dayNames[isoDay] || '',
+                    shortDate: `${dd}/${mm}`,
+                    fullDate: `${dd}/${mm}/${yyyy}`
+                };
+            }
+
+            function switchTeacherDayMode(mode) {
+                selectedTeacherDayMode = mode === 'TODAY' ? 'TODAY' : 'WEEK';
+                const btnWeek = document.getElementById('btn-view-day-week');
+                const btnToday = document.getElementById('btn-view-day-today');
+                if (btnWeek) btnWeek.classList.toggle('active', selectedTeacherDayMode === 'WEEK');
+                if (btnToday) btnToday.classList.toggle('active', selectedTeacherDayMode === 'TODAY');
+                if (cachedTeacherScheduleData) {
+                    renderTeacherScheduleMatrix(cachedTeacherScheduleData);
+                }
+            }
 
             function switchTeacherScheduleStatus(status) {
                 selectedTeacherScheduleStatus = status || '';
@@ -1472,6 +1542,27 @@
                     if (tabTitleEl) tabTitleEl.innerHTML = `<i class="bi bi-person-workspace me-2 text-primary"></i>Thời khóa biểu cá nhân: ${data.currentEmployeeName || ''}`;
                 }
 
+                const todayInfo = getTodayIsoDayInfo();
+                const dayNames = { 1: 'Thứ 2', 2: 'Thứ 3', 3: 'Thứ 4', 4: 'Thứ 5', 5: 'Thứ 6', 6: 'Thứ 7', 7: 'Chủ nhật' };
+                const daysToShow = (selectedTeacherDayMode === 'TODAY')
+                    ? [todayInfo.isoDay]
+                    : [1, 2, 3, 4, 5, 6];
+
+                const thead = document.getElementById('teacherScheduleTableHead');
+                if (thead) {
+                    const dayHeadersHtml = daysToShow.map(d => {
+                        const isToday = (d === todayInfo.isoDay);
+                        const minW = selectedTeacherDayMode === 'TODAY' ? '360px' : '195px';
+                        const todayBadge = isToday
+                            ? ` <span class="badge bg-primary text-white ms-1">Hôm nay (${todayInfo.shortDate})</span>`
+                            : '';
+                        return `<th class="${isToday ? 'teacher-today-header' : ''}" style="min-width: ${minW};">${dayNames[d]}${todayBadge}</th>`;
+                    }).join('');
+                    thead.innerHTML = `<tr><th class="teacher-schedule-sticky-col" style="width: 220px; min-width: 210px;">Giáo viên</th>${dayHeadersHtml}</tr>`;
+                }
+
+                const colSpanCount = 1 + daysToShow.length;
+
                 const keywordRaw = (document.getElementById('teacher-sch-filter-keyword')?.value || '').trim();
                 const keywordNorm = normalizeKeywordText(keywordRaw);
                 const rowsToRender = (data.rows || []).filter(row => {
@@ -1484,34 +1575,42 @@
                     const emptyMsg = keywordNorm
                         ? `Không tìm thấy giáo viên nào khớp với từ khóa "${keywordRaw}".`
                         : 'Không có dữ liệu thời khóa biểu cho giáo viên được chọn trong học kỳ này.';
-                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-muted"><i class="bi bi-calendar-x fs-3 d-block mb-2 text-secondary opacity-50"></i>${emptyMsg}</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="${colSpanCount}" class="text-center py-5 text-muted"><i class="bi bi-calendar-x fs-3 d-block mb-2 text-secondary opacity-50"></i>${emptyMsg}</td></tr>`;
                     return;
                 }
 
                 let html = '';
                 rowsToRender.forEach(row => {
+                    const todayItems = (row.scheduleByDay && row.scheduleByDay[todayInfo.isoDay]) ? row.scheduleByDay[todayInfo.isoDay] : [];
                     html += `<tr>`;
                     
-                    // Cột 1: Thông tin giáo viên
+                    // Cột 1: Thông tin giáo viên (cố định khi kéo ngang)
                     html += `
-                        <td class="bg-light bg-opacity-50">
-                            <div class="fw-bold text-dark text-truncate" title="${row.teacherName}">${row.teacherName}</div>
+                        <td class="teacher-schedule-sticky-col">
+                            <div class="fw-bold text-dark text-truncate" style="max-width: 195px;" title="${row.teacherName}">${row.teacherName}</div>
                             <div class="small text-muted font-monospace">${row.teacherCode}</div>
                             ${row.departmentName ? `<span class="badge bg-secondary bg-opacity-10 text-secondary border mt-1 small">${row.departmentName}</span>` : ''}
                             <div class="small text-primary fw-semibold mt-1">
                                 <i class="bi bi-clock-history me-1"></i>${row.totalPeriods} tiết/tuần
                             </div>
+                            <div class="small ${todayItems.length > 0 ? 'text-success' : 'text-muted'} fw-semibold">
+                                <i class="bi bi-calendar-event me-1"></i>Hôm nay: ${todayItems.length} tiết
+                            </div>
                         </td>
                     `;
 
-                    // Cột 2 đến 7: Thứ 2 (day 1) -> Thứ 7 (day 6)
-                    for (let day = 1; day <= 6; day++) {
+                    daysToShow.forEach(day => {
                         const items = (row.scheduleByDay && row.scheduleByDay[day]) ? row.scheduleByDay[day] : [];
+                        const isToday = (day === todayInfo.isoDay);
+                        const tdTodayClass = isToday ? 'teacher-today-col' : '';
 
                         if (items.length === 0) {
-                            html += `<td class="text-center text-muted py-3 align-middle"><span class="opacity-25">-</span></td>`;
+                            const emptyLabel = (selectedTeacherDayMode === 'TODAY' && day === 7)
+                                ? '<span class="small text-muted">Chủ nhật (Nghỉ)</span>'
+                                : '<span class="opacity-25">-</span>';
+                            html += `<td class="text-center text-muted py-3 align-middle ${tdTodayClass}">${emptyLabel}</td>`;
                         } else {
-                            html += `<td><div class="d-flex flex-column gap-2">`;
+                            html += `<td class="${tdTodayClass}"><div class="d-flex flex-column gap-2">`;
                             items.forEach(it => {
                                 const cardClass = it.isSubstitute ? 'teacher-period-card teacher-period-substitute' : 'teacher-period-card';
                                 const badgeClass = it.session === 'MORNING' ? 'bg-primary' : 'bg-info text-dark';
@@ -1534,7 +1633,7 @@
                             });
                             html += `</div></td>`;
                         }
-                    }
+                    });
 
                     html += `</tr>`;
                 });

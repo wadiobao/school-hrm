@@ -219,7 +219,8 @@ public class Enums {
 		LATE("Đi trễ"),
 		EARLY_LEAVE("Về sớm"),
 		ABSENT("Vắng mặt"),
-		INCOMPLETE("Thiếu dữ liệu chấm công");
+		INCOMPLETE("Thiếu dữ liệu chấm công"),
+		OUTSIDE_SHIFT("Ngoài ca làm");
 
 		private final String label;
 

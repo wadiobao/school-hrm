@@ -41,6 +41,7 @@ public class FaceScanResponse {
     private Double confidence;
 
     private String attendanceStatus;
+    private String scheduleWindowLabel;
     private Integer lateMinutes;
     private Integer earlyLeaveMinutes;
     private Integer workedMinutes;
