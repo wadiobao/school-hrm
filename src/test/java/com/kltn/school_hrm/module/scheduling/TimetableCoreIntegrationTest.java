@@ -20,6 +20,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
 
 import com.kltn.school_hrm.module.academic.entity.AcademicYear;
+import com.kltn.school_hrm.module.academic.entity.Classroom;
 import com.kltn.school_hrm.module.academic.entity.SchoolClass;
 import com.kltn.school_hrm.module.academic.entity.Semester;
 import com.kltn.school_hrm.module.academic.entity.Subject;
@@ -42,6 +43,7 @@ import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.module.leave.entity.LeaveRequest;
 import com.kltn.school_hrm.module.leave.repository.LeaveRequestRepository;
 import com.kltn.school_hrm.module.leave.service.implement.TimetableLeaveConflictListener;
+import com.kltn.school_hrm.module.scheduling.dto.response.SlotAvailabilityResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableImportResultResponse;
 import com.kltn.school_hrm.module.scheduling.entity.TimeSlot;
 import com.kltn.school_hrm.module.scheduling.entity.Timetable;
@@ -50,15 +52,21 @@ import com.kltn.school_hrm.module.scheduling.event.TimetableChangedEvent;
 import com.kltn.school_hrm.module.scheduling.repository.TimeSlotRepository;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableEntryRepository;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableRepository;
+import com.kltn.school_hrm.module.scheduling.service.implement.TimetableEntryServiceImpl;
 import com.kltn.school_hrm.module.scheduling.service.implement.TimetableImportServiceImpl;
+import com.kltn.school_hrm.module.scheduling.statemachine.TimetableStateMachine;
 import com.kltn.school_hrm.module.teaching.dto.response.TeacherWorkloadResponse;
 import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
+import com.kltn.school_hrm.module.teaching.repository.TeacherSubjectQualificationRepository;
 import com.kltn.school_hrm.module.teaching.repository.TeachingAssignmentRepository;
 import com.kltn.school_hrm.module.teaching.repository.TeachingNormRepository;
 import com.kltn.school_hrm.module.teaching.service.implement.TeacherWorkloadServiceImpl;
 import com.kltn.school_hrm.shared.enums.Enums.AcademicStatus;
 import com.kltn.school_hrm.shared.enums.Enums.AttendanceStatus;
+import com.kltn.school_hrm.shared.enums.Enums.ClassroomStatus;
+import com.kltn.school_hrm.shared.enums.Enums.EmployeeStatus;
 import com.kltn.school_hrm.shared.enums.Enums.RequestStatus;
+import com.kltn.school_hrm.shared.enums.Enums.TeachingAssignmentStatus;
 import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
 
 class TimetableCoreIntegrationTest {
@@ -371,5 +379,64 @@ class TimetableCoreIntegrationTest {
                 10L, thu, LocalDateTime.of(2026, 12, 10, 19, 30), LocalDateTime.of(2026, 12, 10, 20, 0), null);
         assertTrue(outSlot.outsideShift());
         assertTrue(outSlot.label().contains("Ngoài khung giờ"));
+    }
+
+    @Test
+    void manualSlotAvailabilityDetectsBusyTeachersAndClassroomsAndCapacity() {
+        TimetableEntryRepository entryRepo = mock(TimetableEntryRepository.class);
+        TimetableRepository ttRepo = mock(TimetableRepository.class);
+        TeachingAssignmentRepository taRepo = mock(TeachingAssignmentRepository.class);
+        TimeSlotRepository tsRepo = mock(TimeSlotRepository.class);
+        ClassroomRepository roomRepo = mock(ClassroomRepository.class);
+        SubjectRepository subjRepo = mock(SubjectRepository.class);
+        EmployeeRepository empRepo = mock(EmployeeRepository.class);
+        ClassSubjectRepository csRepo = mock(ClassSubjectRepository.class);
+        TeacherSubjectQualificationRepository qualRepo = mock(TeacherSubjectQualificationRepository.class);
+        TimetableStateMachine sm = mock(TimetableStateMachine.class);
+
+        TimetableEntryServiceImpl entryService = new TimetableEntryServiceImpl(
+                entryRepo, ttRepo, taRepo, tsRepo, roomRepo, subjRepo, empRepo, csRepo, qualRepo, sm);
+
+        Semester sem = Semester.builder().id(1L).name("HK1").build();
+        SchoolClass class10A1 = SchoolClass.builder().id(10L).name("10A1").capacity(45).build();
+        SchoolClass class10A2 = SchoolClass.builder().id(11L).name("10A2").capacity(45).build();
+        Timetable tt10A1 = Timetable.builder().id(100L).schoolClass(class10A1).semester(sem).status(TimetableStatus.DRAFT).build();
+        Timetable tt10A2 = Timetable.builder().id(101L).schoolClass(class10A2).semester(sem).status(TimetableStatus.PUBLISHED).build();
+        TimeSlot slot1 = TimeSlot.builder().id(1L).periodNumber(1).startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(7, 45)).build();
+
+        Employee busyTeacher = Employee.builder().id(1L).employeeCode("GV01").fullName("GV Bận").status(EmployeeStatus.WORKING).build();
+        Employee freeTeacher = Employee.builder().id(2L).employeeCode("GV02").fullName("GV Rảnh").status(EmployeeStatus.WORKING).build();
+        Subject math = Subject.builder().id(5L).code("MATH").name("Toán").build();
+        Classroom busyRoom = Classroom.builder().id(20L).code("P101").name("Phòng 101").capacity(45).status(ClassroomStatus.AVAILABLE).build();
+        Classroom smallRoom = Classroom.builder().id(21L).code("P102").name("Phòng nhỏ").capacity(30).status(ClassroomStatus.AVAILABLE).build();
+        Classroom freeRoom = Classroom.builder().id(22L).code("P103").name("Phòng 103").capacity(50).status(ClassroomStatus.AVAILABLE).build();
+
+        TeachingAssignment ta10A2 = TeachingAssignment.builder().id(50L).schoolClass(class10A2).subject(math).subjectName("Toán").teacher(busyTeacher).status(TeachingAssignmentStatus.ACTIVE).build();
+        TimetableEntry entry10A2 = TimetableEntry.builder().id(500L).timetable(tt10A2).teachingAssignment(ta10A2).dayOfWeek(1).timeSlot(slot1).classroom(busyRoom).build();
+
+        when(ttRepo.findById(100L)).thenReturn(Optional.of(tt10A1));
+        when(tsRepo.findById(1L)).thenReturn(Optional.of(slot1));
+        when(entryRepo.findByTimetableId(100L)).thenReturn(List.of());
+        when(entryRepo.findEntriesBySemesterAndStatus(1L, null)).thenReturn(List.of(entry10A2));
+        when(taRepo.findBySchoolClassId(10L)).thenReturn(List.of());
+        when(empRepo.findAll()).thenReturn(List.of(busyTeacher, freeTeacher));
+        when(roomRepo.findAll()).thenReturn(List.of(busyRoom, smallRoom, freeRoom));
+        when(subjRepo.findAll()).thenReturn(List.of(math));
+
+        SlotAvailabilityResponse avail = entryService.checkSlotAvailability(100L, 1, 1L, null);
+        assertFalse(avail.isClassSlotOccupied());
+        assertEquals(2, avail.getTeachers().size());
+        // GV Rảnh được xếp lên đầu
+        assertEquals(2L, avail.getTeachers().get(0).getTeacherId());
+        assertTrue(avail.getTeachers().get(0).isAvailable());
+        assertEquals(1L, avail.getTeachers().get(1).getTeacherId());
+        assertFalse(avail.getTeachers().get(1).isAvailable());
+        assertTrue(avail.getTeachers().get(1).getConflictReason().contains("10A2"));
+
+        // Phòng trống & đủ sức chứa (P103) xếp đầu, P101 báo trùng 10A2, P102 báo thiếu chỗ
+        assertEquals("P103", avail.getClassrooms().get(0).getCode());
+        assertTrue(avail.getClassrooms().get(0).isAvailable());
+        assertTrue(avail.getClassrooms().stream().anyMatch(c -> c.getCode().equals("P101") && !c.isAvailable() && c.getConflictReason().contains("10A2")));
+        assertTrue(avail.getClassrooms().stream().anyMatch(c -> c.getCode().equals("P102") && !c.isAvailable() && !c.isEnoughCapacity()));
     }
 }

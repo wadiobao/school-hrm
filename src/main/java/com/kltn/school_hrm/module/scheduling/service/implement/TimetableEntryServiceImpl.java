@@ -1,17 +1,27 @@
 package com.kltn.school_hrm.module.scheduling.service.implement;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.kltn.school_hrm.module.academic.entity.ClassSubject;
 import com.kltn.school_hrm.module.academic.entity.Classroom;
+import com.kltn.school_hrm.module.academic.entity.Subject;
 import com.kltn.school_hrm.module.academic.repository.ClassSubjectRepository;
 import com.kltn.school_hrm.module.academic.repository.ClassroomRepository;
+import com.kltn.school_hrm.module.academic.repository.SubjectRepository;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.module.scheduling.dto.request.TimetableEntryRequest;
+import com.kltn.school_hrm.module.scheduling.dto.response.SlotAvailabilityResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableEntryResponse;
 import com.kltn.school_hrm.module.scheduling.entity.TimeSlot;
 import com.kltn.school_hrm.module.scheduling.entity.Timetable;
@@ -25,8 +35,10 @@ import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
 import com.kltn.school_hrm.module.teaching.repository.TeacherSubjectQualificationRepository;
 import com.kltn.school_hrm.module.teaching.repository.TeachingAssignmentRepository;
 import com.kltn.school_hrm.shared.enums.Enums.ClassroomStatus;
+import com.kltn.school_hrm.shared.enums.Enums.Curriculum;
 import com.kltn.school_hrm.shared.enums.Enums.EmployeeStatus;
 import com.kltn.school_hrm.shared.enums.Enums.TeachingAssignmentStatus;
+import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.shared.exception.custom.ResourceNotFoundException;
 
@@ -46,6 +58,7 @@ public class TimetableEntryServiceImpl implements TimetableEntryService {
     private final TeachingAssignmentRepository assignmentRepository;
     private final TimeSlotRepository timeSlotRepository;
     private final ClassroomRepository classroomRepository;
+    private final SubjectRepository subjectRepository;
     private final EmployeeRepository employeeRepository;
     private final ClassSubjectRepository classSubjectRepository;
     private final TeacherSubjectQualificationRepository qualificationRepository;
@@ -63,8 +76,7 @@ public class TimetableEntryServiceImpl implements TimetableEntryService {
                     timetable.getStatus().getLabel()));
         }
 
-        TeachingAssignment assignment = assignmentRepository.findById(request.getTeachingAssignmentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân công giảng dạy với id: " + request.getTeachingAssignmentId()));
+        TeachingAssignment assignment = resolveOrSyncAssignment(timetable, request);
 
         TimeSlot timeSlot = timeSlotRepository.findById(request.getTimeSlotId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tiết học với id: " + request.getTimeSlotId()));
@@ -111,8 +123,7 @@ public class TimetableEntryServiceImpl implements TimetableEntryService {
                     timetable.getStatus().getLabel()));
         }
 
-        TeachingAssignment assignment = assignmentRepository.findById(request.getTeachingAssignmentId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân công giảng dạy với id: " + request.getTeachingAssignmentId()));
+        TeachingAssignment assignment = resolveOrSyncAssignment(timetable, request);
 
         TimeSlot timeSlot = timeSlotRepository.findById(request.getTimeSlotId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tiết học với id: " + request.getTimeSlotId()));
@@ -171,6 +182,265 @@ public class TimetableEntryServiceImpl implements TimetableEntryService {
         }
 
         entryRepository.deleteById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SlotAvailabilityResponse checkSlotAvailability(
+            Long timetableId, Integer dayOfWeek, Long timeSlotId, Long excludeEntryId) {
+        Timetable timetable = timetableRepository.findById(timetableId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thời khóa biểu với id: " + timetableId));
+        TimeSlot timeSlot = timeSlotRepository.findById(timeSlotId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tiết học với id: " + timeSlotId));
+
+        Long semesterId = timetable.getSemester() != null ? timetable.getSemester().getId() : null;
+        Long classId = timetable.getSchoolClass() != null ? timetable.getSchoolClass().getId() : null;
+        String className = timetable.getSchoolClass() != null ? timetable.getSchoolClass().getName() : "";
+        Integer classCapacity = timetable.getSchoolClass() != null ? timetable.getSchoolClass().getCapacity() : null;
+
+        // 1. Kiểm tra ô của chính lớp này trong TKB đang chỉnh sửa
+        List<TimetableEntry> currentTtEntries = entryRepository.findByTimetableId(timetableId);
+        boolean classSlotOccupied = false;
+        String classSlotConflictDetail = null;
+        Map<Long, Integer> scheduledByAssignment = new HashMap<>();
+
+        for (TimetableEntry te : currentTtEntries) {
+            if (excludeEntryId != null && excludeEntryId.equals(te.getId())) {
+                continue;
+            }
+            if (te.getTeachingAssignment() != null) {
+                scheduledByAssignment.merge(te.getTeachingAssignment().getId(), 1, Integer::sum);
+            }
+            if (dayOfWeek != null && dayOfWeek.equals(te.getDayOfWeek())
+                    && te.getTimeSlot() != null && timeSlotId.equals(te.getTimeSlot().getId())) {
+                classSlotOccupied = true;
+                String subj = te.getTeachingAssignment() != null ? te.getTeachingAssignment().getSubjectName() : "Môn học";
+                Employee eff = te.getSubstituteTeacher() != null
+                        ? te.getSubstituteTeacher()
+                        : (te.getTeachingAssignment() != null ? te.getTeachingAssignment().getTeacher() : null);
+                classSlotConflictDetail = String.format("Ô này đã xếp môn %s (GV: %s)",
+                        subj, eff != null ? eff.getFullName() : "N/A");
+            }
+        }
+
+        // 2. Gom lịch đang hiệu lực (PUBLISHED, REVIEW, DRAFT không lưu trữ) trong học kỳ để kiểm tra trùng GV & phòng
+        Map<Long, String> teacherConflictMap = new HashMap<>();
+        Map<Long, String> classroomConflictMap = new HashMap<>();
+        Map<Long, Integer> teacherWeeklyCount = new HashMap<>();
+
+        if (semesterId != null) {
+            List<TimetableEntry> semesterEntries = entryRepository.findEntriesBySemesterAndStatus(semesterId, null);
+            // Loại bỏ bản ARCHIVED để không báo trùng với TKB cũ đã lưu trữ
+            List<TimetableEntry> activeEntries = semesterEntries.stream()
+                    .filter(te -> te.getTimetable() != null && te.getTimetable().getStatus() != TimetableStatus.ARCHIVED)
+                    .collect(Collectors.toList());
+
+            for (TimetableEntry te : activeEntries) {
+                if (excludeEntryId != null && excludeEntryId.equals(te.getId())) {
+                    continue;
+                }
+                Timetable entryTt = te.getTimetable();
+                // Nếu cùng lớp với TKB hiện tại nhưng khác phiên bản (vd bản PUBLISHED cũ khi đang sửa DRAFT) -> bỏ qua
+                if (classId != null && entryTt.getSchoolClass() != null
+                        && classId.equals(entryTt.getSchoolClass().getId())
+                        && !timetableId.equals(entryTt.getId())) {
+                    continue;
+                }
+
+                Employee effTeacher = te.getSubstituteTeacher() != null
+                        ? te.getSubstituteTeacher()
+                        : (te.getTeachingAssignment() != null ? te.getTeachingAssignment().getTeacher() : null);
+                if (effTeacher != null) {
+                    teacherWeeklyCount.merge(effTeacher.getId(), 1, Integer::sum);
+                }
+
+                boolean sameSlot = dayOfWeek != null && dayOfWeek.equals(te.getDayOfWeek())
+                        && te.getTimeSlot() != null && timeSlotId.equals(te.getTimeSlot().getId());
+                if (!sameSlot) {
+                    continue;
+                }
+
+                String otherClass = entryTt.getSchoolClass() != null ? entryTt.getSchoolClass().getName() : "Lớp khác";
+                String otherSubj = te.getTeachingAssignment() != null ? te.getTeachingAssignment().getSubjectName() : "";
+                String statusTag = entryTt.getStatus() == TimetableStatus.DRAFT ? " [Dự kiến]" : "";
+
+                if (effTeacher != null) {
+                    teacherConflictMap.putIfAbsent(effTeacher.getId(),
+                            String.format("Đang dạy lớp %s (%s)%s", otherClass, otherSubj, statusTag));
+                }
+                if (te.getClassroom() != null) {
+                    classroomConflictMap.putIfAbsent(te.getClassroom().getId(),
+                            String.format("Đang dùng bởi lớp %s (%s)%s", otherClass, otherSubj, statusTag));
+                }
+            }
+        }
+
+        // 3. Danh sách phân công hiện có của lớp
+        List<SlotAvailabilityResponse.AssignmentOption> assignmentOptions = new ArrayList<>();
+        if (classId != null) {
+            List<TeachingAssignment> classAssignments = assignmentRepository.findBySchoolClassId(classId).stream()
+                    .filter(ta -> ta.getStatus() == TeachingAssignmentStatus.ACTIVE)
+                    .collect(Collectors.toList());
+
+            for (TeachingAssignment ta : classAssignments) {
+                Employee teacher = ta.getTeacher();
+                int scheduled = scheduledByAssignment.getOrDefault(ta.getId(), 0);
+                Integer planned = null;
+                if (semesterId != null && ta.getSubject() != null) {
+                    Optional<ClassSubject> csOpt = classSubjectRepository
+                            .findBySchoolClassIdAndSubjectIdAndSemesterId(classId, ta.getSubject().getId(), semesterId);
+                    if (csOpt.isPresent() && csOpt.get().getPeriodsPerWeek() != null) {
+                        planned = csOpt.get().getPeriodsPerWeek();
+                    }
+                }
+                if (planned == null && ta.getWeeklyContactHours() != null && ta.getWeeklyContactHours() > 0) {
+                    planned = (int) Math.round(ta.getWeeklyContactHours());
+                }
+
+                String conflictReason = null;
+                boolean available = true;
+                if (teacher == null) {
+                    available = false;
+                    conflictReason = "Chưa gán giáo viên";
+                } else if (teacher.getStatus() != EmployeeStatus.WORKING) {
+                    available = false;
+                    conflictReason = "GV không ở trạng thái WORKING";
+                } else if (teacherConflictMap.containsKey(teacher.getId())) {
+                    available = false;
+                    conflictReason = teacherConflictMap.get(teacher.getId());
+                }
+
+                assignmentOptions.add(SlotAvailabilityResponse.AssignmentOption.builder()
+                        .assignmentId(ta.getId())
+                        .subjectId(ta.getSubject() != null ? ta.getSubject().getId() : null)
+                        .subjectCode(ta.getSubject() != null ? ta.getSubject().getCode() : null)
+                        .subjectName(ta.getSubjectName())
+                        .teacherId(teacher != null ? teacher.getId() : null)
+                        .teacherCode(teacher != null ? teacher.getEmployeeCode() : null)
+                        .teacherName(teacher != null ? teacher.getFullName() : null)
+                        .scheduledPeriods(scheduled)
+                        .plannedPeriods(planned)
+                        .exceedsPlan(planned != null && scheduled >= planned)
+                        .teacherAvailable(available)
+                        .teacherConflictReason(conflictReason)
+                        .build());
+            }
+            assignmentOptions.sort(Comparator
+                    .comparing(SlotAvailabilityResponse.AssignmentOption::isTeacherAvailable).reversed()
+                    .thenComparing(SlotAvailabilityResponse.AssignmentOption::getSubjectName, Comparator.nullsLast(Comparator.naturalOrder())));
+        }
+
+        // 4. Danh sách toàn bộ giáo viên WORKING + trạng thái rảnh/bận
+        List<SlotAvailabilityResponse.TeacherOption> teacherOptions = employeeRepository.findAll().stream()
+                .filter(emp -> emp.getStatus() == EmployeeStatus.WORKING)
+                .map(emp -> {
+                    String conflict = teacherConflictMap.get(emp.getId());
+                    return SlotAvailabilityResponse.TeacherOption.builder()
+                            .teacherId(emp.getId())
+                            .teacherCode(emp.getEmployeeCode())
+                            .teacherName(emp.getFullName())
+                            .departmentName(emp.getDepartment() != null ? emp.getDepartment().getName() : "")
+                            .weeklyPeriods(teacherWeeklyCount.getOrDefault(emp.getId(), 0))
+                            .available(conflict == null)
+                            .conflictReason(conflict)
+                            .build();
+                })
+                .sorted(Comparator
+                        .comparing(SlotAvailabilityResponse.TeacherOption::isAvailable).reversed()
+                        .thenComparing(SlotAvailabilityResponse.TeacherOption::getTeacherName, Comparator.nullsLast(Comparator.naturalOrder())))
+                .collect(Collectors.toList());
+
+        // 5. Danh sách phòng học + trạng thái trống / sức chứa
+        List<SlotAvailabilityResponse.ClassroomOption> classroomOptions = classroomRepository.findAll().stream()
+                .map(cr -> {
+                    String conflict = classroomConflictMap.get(cr.getId());
+                    boolean statusOk = cr.getStatus() == null || cr.getStatus() == ClassroomStatus.AVAILABLE;
+                    boolean capOk = cr.getCapacity() == null || classCapacity == null || cr.getCapacity() >= classCapacity;
+                    if (!statusOk) {
+                        conflict = "Phòng ở trạng thái " + cr.getStatus().getLabel();
+                    } else if (!capOk) {
+                        conflict = String.format("Thiếu chỗ (%d < sĩ số %d)", cr.getCapacity(), classCapacity);
+                    }
+                    return SlotAvailabilityResponse.ClassroomOption.builder()
+                            .classroomId(cr.getId())
+                            .code(cr.getCode())
+                            .name(cr.getName())
+                            .capacity(cr.getCapacity())
+                            .status(cr.getStatus() != null ? cr.getStatus().name() : "AVAILABLE")
+                            .available(conflict == null)
+                            .enoughCapacity(capOk)
+                            .conflictReason(conflict)
+                            .build();
+                })
+                .sorted(Comparator
+                        .comparing(SlotAvailabilityResponse.ClassroomOption::isAvailable).reversed()
+                        .thenComparing(SlotAvailabilityResponse.ClassroomOption::getCode, Comparator.nullsLast(Comparator.naturalOrder())))
+                .collect(Collectors.toList());
+
+        // 6. Danh sách môn học
+        List<SlotAvailabilityResponse.SubjectOption> subjectOptions = subjectRepository.findAll().stream()
+                .map(s -> SlotAvailabilityResponse.SubjectOption.builder()
+                        .subjectId(s.getId())
+                        .code(s.getCode())
+                        .name(s.getName())
+                        .build())
+                .sorted(Comparator.comparing(SlotAvailabilityResponse.SubjectOption::getName, Comparator.nullsLast(Comparator.naturalOrder())))
+                .collect(Collectors.toList());
+
+        String slotRange = (timeSlot.getStartTime() != null && timeSlot.getEndTime() != null)
+                ? timeSlot.getStartTime() + " - " + timeSlot.getEndTime()
+                : "";
+
+        return SlotAvailabilityResponse.builder()
+                .timetableId(timetableId)
+                .schoolClassId(classId)
+                .schoolClassName(className)
+                .classCapacity(classCapacity)
+                .semesterId(semesterId)
+                .dayOfWeek(dayOfWeek)
+                .timeSlotId(timeSlotId)
+                .periodNumber(timeSlot.getPeriodNumber())
+                .timeSlotRange(slotRange)
+                .classSlotOccupied(classSlotOccupied)
+                .classSlotConflictDetail(classSlotConflictDetail)
+                .assignments(assignmentOptions)
+                .teachers(teacherOptions)
+                .classrooms(classroomOptions)
+                .subjects(subjectOptions)
+                .build();
+    }
+
+    private TeachingAssignment resolveOrSyncAssignment(Timetable timetable, TimetableEntryRequest request) {
+        if (request.getTeachingAssignmentId() != null) {
+            return assignmentRepository.findById(request.getTeachingAssignmentId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Không tìm thấy phân công giảng dạy với id: " + request.getTeachingAssignmentId()));
+        }
+
+        if (request.getSubjectId() == null || request.getTeacherId() == null) {
+            throw new BusinessException("Vui lòng chọn Phân công giảng dạy hoặc chọn đầy đủ Môn học và Giáo viên.");
+        }
+
+        Subject subject = subjectRepository.findById(request.getSubjectId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy môn học với id: " + request.getSubjectId()));
+        Employee teacher = employeeRepository.findById(request.getTeacherId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giáo viên với id: " + request.getTeacherId()));
+
+        TeachingAssignment ta = assignmentRepository
+                .findBySchoolClassIdAndSubjectId(timetable.getSchoolClass().getId(), subject.getId())
+                .orElseGet(() -> TeachingAssignment.builder()
+                        .schoolClass(timetable.getSchoolClass())
+                        .subject(subject)
+                        .curriculum(Curriculum.MOET)
+                        .weeklyContactHours(1.0)
+                        .build());
+
+        ta.setTeacher(teacher);
+        ta.setSubjectName(subject.getName());
+        ta.setGradeLevel(String.valueOf(timetable.getSchoolClass().getGradeLevel()));
+        ta.setAssignedAt(LocalDateTime.now());
+        ta.setStatus(TeachingAssignmentStatus.ACTIVE);
+        return assignmentRepository.save(ta);
     }
 
     private void validateConflicts(Timetable timetable, TeachingAssignment assignment,
@@ -248,16 +518,20 @@ public class TimetableEntryServiceImpl implements TimetableEntryService {
                     assignment.getTeacher().getStatus() != null ? assignment.getTeacher().getStatus().name() : "N/A"));
         }
 
-        // SCH-01.4: Môn học của assignment phải phù hợp với chương trình học của lớp trong học kỳ (ClassSubject)
+        // SCH-01.4: Kiểm tra chương trình học nếu lớp đã cấu hình ClassSubject trong học kỳ này
         if (timetable.getSemester() != null && assignment.getSubject() != null && timetable.getSchoolClass() != null) {
-            boolean subjectInCurriculum = classSubjectRepository.existsBySchoolClassIdAndSubjectIdAndSemesterId(
-                    timetable.getSchoolClass().getId(), assignment.getSubject().getId(), timetable.getSemester().getId());
-            if (!subjectInCurriculum) {
-                throw new BusinessException(String.format(
-                        "Môn '%s' không nằm trong chương trình học của lớp '%s' trong học kỳ '%s'",
-                        assignment.getSubjectName(),
-                        timetable.getSchoolClass().getName(),
-                        timetable.getSemester().getName()));
+            List<ClassSubject> classSubjects = classSubjectRepository
+                    .findBySchoolClassIdAndSemesterId(timetable.getSchoolClass().getId(), timetable.getSemester().getId());
+            if (!classSubjects.isEmpty()) {
+                boolean subjectInCurriculum = classSubjects.stream()
+                        .anyMatch(cs -> cs.getSubject() != null && cs.getSubject().getId().equals(assignment.getSubject().getId()));
+                if (!subjectInCurriculum) {
+                    throw new BusinessException(String.format(
+                            "Môn '%s' không nằm trong chương trình học của lớp '%s' trong học kỳ '%s'",
+                            assignment.getSubjectName(),
+                            timetable.getSchoolClass().getName(),
+                            timetable.getSemester().getName()));
+                }
             }
         }
 

@@ -17,8 +17,11 @@ public class TimetableEntryRequest {
     @NotNull(message = "ID thời khóa biểu không được để trống")
     private Long timetableId;
 
-    @NotNull(message = "ID phân công giảng dạy không được để trống")
+    /** Có thể chọn theo phân công có sẵn, HOẶC truyền subjectId + teacherId để tự tạo/đồng bộ phân công */
     private Long teachingAssignmentId;
+
+    private Long subjectId; // Dùng khi nhập thủ công trực tiếp Môn học + Giáo viên
+    private Long teacherId; // Dùng khi nhập thủ công trực tiếp Môn học + Giáo viên
 
     private Long substituteTeacherId; // Giáo viên dạy thay (tùy chọn)
 

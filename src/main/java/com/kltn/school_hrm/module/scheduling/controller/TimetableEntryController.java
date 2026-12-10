@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.kltn.school_hrm.dto.common.ApiResponse;
 import com.kltn.school_hrm.module.scheduling.dto.request.TimetableEntryRequest;
+import com.kltn.school_hrm.module.scheduling.dto.response.SlotAvailabilityResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableEntryResponse;
 import com.kltn.school_hrm.module.scheduling.service.TimetableEntryService;
 
@@ -61,6 +62,17 @@ public class TimetableEntryController {
             @RequestParam Long timetableId) {
         List<TimetableEntryResponse> response = entryService.getByTimetableId(timetableId);
         return ResponseEntity.ok(ApiResponse.success(response, "Lấy danh sách tiết học thành công"));
+    }
+
+    @GetMapping("/availability")
+    public ResponseEntity<ApiResponse<SlotAvailabilityResponse>> checkSlotAvailability(
+            @RequestParam Long timetableId,
+            @RequestParam Integer dayOfWeek,
+            @RequestParam Long timeSlotId,
+            @RequestParam(required = false) Long excludeEntryId) {
+        SlotAvailabilityResponse response = entryService.checkSlotAvailability(
+                timetableId, dayOfWeek, timeSlotId, excludeEntryId);
+        return ResponseEntity.ok(ApiResponse.success(response, "Kiểm tra lịch khả dụng thành công"));
     }
 
     @DeleteMapping("/{id}")
