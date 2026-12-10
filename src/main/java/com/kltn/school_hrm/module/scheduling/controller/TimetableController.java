@@ -59,9 +59,10 @@ public class TimetableController {
 
     /**
      * Import Thời khóa biểu từ file Excel (.xlsx, .xls) hoặc CSV (.csv) và tự động đồng bộ phân công giảng dạy.
+     * Chỉ Hiệu trưởng (PositionCode.PRINCIPAL) mới được phép thực hiện.
      */
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("@schedulingSecurity.canManageSchedule()")
+    @PreAuthorize("@schedulingSecurity.canImportTimetable()")
     public ResponseEntity<ApiResponse<TimetableImportResultResponse>> importTimetable(
             @RequestParam("file") MultipartFile file,
             @RequestParam("semesterId") Long semesterId,
@@ -84,8 +85,10 @@ public class TimetableController {
 
     /**
      * Tải file mẫu Excel (.xlsx) hoặc CSV (.csv) để nhập dữ liệu Thời khóa biểu.
+     * Chỉ Hiệu trưởng (PositionCode.PRINCIPAL) mới được phép tải mẫu import.
      */
     @GetMapping("/import/template")
+    @PreAuthorize("@schedulingSecurity.canImportTimetable()")
     public ResponseEntity<byte[]> downloadImportTemplate(
             @RequestParam(defaultValue = "xlsx") String format) {
         boolean isCsv = "csv".equalsIgnoreCase(format);

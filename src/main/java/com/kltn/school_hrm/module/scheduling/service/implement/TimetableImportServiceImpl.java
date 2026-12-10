@@ -18,12 +18,20 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,10 +56,14 @@ import com.kltn.school_hrm.module.scheduling.repository.TimeSlotRepository;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableEntryRepository;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableRepository;
 import com.kltn.school_hrm.module.scheduling.service.TimetableImportService;
+import com.kltn.school_hrm.module.teaching.entity.TeacherSubjectQualification;
 import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
+import com.kltn.school_hrm.module.teaching.repository.TeacherSubjectQualificationRepository;
 import com.kltn.school_hrm.module.teaching.repository.TeachingAssignmentRepository;
 import com.kltn.school_hrm.shared.enums.Enums.Curriculum;
+import com.kltn.school_hrm.shared.enums.Enums.SubjectStatus;
 import com.kltn.school_hrm.shared.enums.Enums.TeachingAssignmentStatus;
+import com.kltn.school_hrm.shared.enums.Enums.TimeSlotSession;
 import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
 import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.shared.exception.custom.ResourceNotFoundException;
@@ -65,7 +77,7 @@ import lombok.extern.slf4j.Slf4j;
 public class TimetableImportServiceImpl implements TimetableImportService {
 
     private static final String[] TEMPLATE_HEADERS = {
-            "className", "dayOfWeek", "periodNumber", "subjectCode", "teacherCode", "classroomCode"
+            "className", "dayOfWeek", "startPeriod", "endPeriod", "subjectCode", "teacherCode", "classroomCode"
     };
 
     private final SemesterRepository semesterRepository;
@@ -75,6 +87,7 @@ public class TimetableImportServiceImpl implements TimetableImportService {
     private final TimeSlotRepository timeSlotRepository;
     private final ClassroomRepository classroomRepository;
     private final TeachingAssignmentRepository teachingAssignmentRepository;
+    private final TeacherSubjectQualificationRepository teacherSubjectQualificationRepository;
     private final TimetableRepository timetableRepository;
     private final TimetableEntryRepository timetableEntryRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -83,7 +96,8 @@ public class TimetableImportServiceImpl implements TimetableImportService {
             int rowNumber,
             String className,
             String dayRaw,
-            String periodRaw,
+            String startPeriodRaw,
+            String endPeriodRaw,
             String subjectRaw,
             String teacherCode,
             String classroomRaw) {
@@ -176,13 +190,27 @@ public class TimetableImportServiceImpl implements TimetableImportService {
             }
         }
 
+        Map<Long, Set<Long>> qualifiedSubjectIdsByTeacher = new HashMap<>();
+        Map<Long, List<String>> qualifiedSubjectLabelsByTeacher = new HashMap<>();
+        for (TeacherSubjectQualification q : teacherSubjectQualificationRepository.findAll()) {
+            if (q.getStatus() == SubjectStatus.ACTIVE && q.getTeacher() != null && q.getSubject() != null) {
+                qualifiedSubjectIdsByTeacher
+                        .computeIfAbsent(q.getTeacher().getId(), k -> new HashSet<>())
+                        .add(q.getSubject().getId());
+                qualifiedSubjectLabelsByTeacher
+                        .computeIfAbsent(q.getTeacher().getId(), k -> new ArrayList<>())
+                        .add(q.getSubject().getName() + " (" + q.getSubject().getCode() + ")");
+            }
+        }
+
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         List<ValidatedSlot> validatedSlots = new ArrayList<>();
 
-        // Kiểm tra trùng trong file: (classId, day, period) và (teacherId, day, period)
+        // Kiểm tra trùng trong file: (classId, day, period), (teacherId, day, period) và (classroomId, day, period)
         Set<String> classSlotKeys = new HashSet<>();
         Set<String> teacherSlotKeys = new HashSet<>();
+        Set<String> classroomSlotKeys = new HashSet<>();
         // Mỗi (class, subject) phải nhất quán 1 giáo viên chính trong file
         Map<String, Employee> classSubjectTeacherMap = new HashMap<>();
 
@@ -199,10 +227,34 @@ public class TimetableImportServiceImpl implements TimetableImportService {
                 continue;
             }
 
-            Integer periodNumber = parsePeriodNumber(row.periodRaw());
-            TimeSlot timeSlot = periodNumber != null ? slotByPeriod.get(periodNumber) : null;
-            if (timeSlot == null) {
-                errors.add("Dòng " + row.rowNumber() + ": Không tìm thấy tiết học số '" + row.periodRaw() + "' trong danh mục TimeSlot.");
+            Integer startPeriod = parsePeriodNumber(row.startPeriodRaw());
+            if (startPeriod == null) {
+                errors.add("Dòng " + row.rowNumber() + ": Tiết bắt đầu (startPeriod) không hợp lệ '" + row.startPeriodRaw() + "'.");
+                continue;
+            }
+            Integer endPeriod = parsePeriodNumber(row.endPeriodRaw());
+            if (endPeriod == null) {
+                errors.add("Dòng " + row.rowNumber() + ": Tiết kết thúc (endPeriod) không hợp lệ '" + row.endPeriodRaw() + "'.");
+                continue;
+            }
+            if (endPeriod < startPeriod) {
+                errors.add("Dòng " + row.rowNumber() + ": Tiết kết thúc (endPeriod=" + endPeriod
+                        + ") không được nhỏ hơn tiết bắt đầu (startPeriod=" + startPeriod + ").");
+                continue;
+            }
+
+            List<TimeSlot> resolvedSlots = new ArrayList<>();
+            boolean missingSlot = false;
+            for (int p = startPeriod; p <= endPeriod; p++) {
+                TimeSlot ts = slotByPeriod.get(p);
+                if (ts == null) {
+                    errors.add("Dòng " + row.rowNumber() + ": Không tìm thấy tiết học số '" + p + "' trong danh mục TimeSlot.");
+                    missingSlot = true;
+                } else {
+                    resolvedSlots.add(ts);
+                }
+            }
+            if (missingSlot) {
                 continue;
             }
 
@@ -221,25 +273,28 @@ public class TimetableImportServiceImpl implements TimetableImportService {
                 continue;
             }
 
+            // Kiểm tra sự phù hợp chuyên môn giữa subjectCode và teacherCode
+            Set<Long> allowedSubjectIds = qualifiedSubjectIdsByTeacher.get(teacher.getId());
+            if (allowedSubjectIds == null || allowedSubjectIds.isEmpty()) {
+                errors.add("Dòng " + row.rowNumber() + ": Nhân sự " + teacher.getFullName()
+                        + " (" + teacher.getEmployeeCode() + ") chưa có chuyên môn giảng dạy phù hợp cho môn '"
+                        + subject.getName() + " (" + subject.getCode() + ")'.");
+                continue;
+            }
+            if (!allowedSubjectIds.contains(subject.getId())) {
+                String validSubs = String.join(", ", qualifiedSubjectLabelsByTeacher.getOrDefault(teacher.getId(), List.of()));
+                errors.add("Dòng " + row.rowNumber() + ": Giáo viên " + teacher.getFullName()
+                        + " (" + teacher.getEmployeeCode() + ") không có chuyên môn dạy môn '"
+                        + subject.getName() + " (" + subject.getCode() + ")' (chuyên môn hợp lệ: " + validSubs + ").");
+                continue;
+            }
+
             Classroom classroom = null;
             if (row.classroomRaw() != null && !row.classroomRaw().isBlank()) {
                 classroom = classroomMap.get(normalizeKey(row.classroomRaw()));
                 if (classroom == null) {
                     warnings.add("Dòng " + row.rowNumber() + ": Không tìm thấy phòng học '" + row.classroomRaw() + "', hệ thống sẽ để trống phòng.");
                 }
-            }
-
-            String classSlotKey = sc.getId() + "_" + dayOfWeek + "_" + timeSlot.getId();
-            if (!classSlotKeys.add(classSlotKey)) {
-                errors.add("Dòng " + row.rowNumber() + ": Trùng lịch lớp " + sc.getName() + " vào Thứ " + (dayOfWeek + 1) + " Tiết " + periodNumber + ".");
-                continue;
-            }
-
-            String teacherSlotKey = teacher.getId() + "_" + dayOfWeek + "_" + timeSlot.getId();
-            if (!teacherSlotKeys.add(teacherSlotKey)) {
-                errors.add("Dòng " + row.rowNumber() + ": Trùng lịch giáo viên " + teacher.getFullName()
-                        + " (" + teacher.getEmployeeCode() + ") vào Thứ " + (dayOfWeek + 1) + " Tiết " + periodNumber + ".");
-                continue;
             }
 
             String csKey = sc.getId() + "_" + subject.getId();
@@ -252,7 +307,32 @@ public class TimetableImportServiceImpl implements TimetableImportService {
                 classSubjectTeacherMap.put(csKey, teacher);
             }
 
-            validatedSlots.add(new ValidatedSlot(row.rowNumber(), sc, dayOfWeek, timeSlot, subject, teacher, classroom));
+            for (TimeSlot timeSlot : resolvedSlots) {
+                Integer periodNumber = timeSlot.getPeriodNumber();
+                String classSlotKey = sc.getId() + "_" + dayOfWeek + "_" + timeSlot.getId();
+                if (!classSlotKeys.add(classSlotKey)) {
+                    errors.add("Dòng " + row.rowNumber() + ": Trùng lịch lớp " + sc.getName() + " vào Thứ " + (dayOfWeek + 1) + " Tiết " + periodNumber + ".");
+                    continue;
+                }
+
+                String teacherSlotKey = teacher.getId() + "_" + dayOfWeek + "_" + timeSlot.getId();
+                if (!teacherSlotKeys.add(teacherSlotKey)) {
+                    errors.add("Dòng " + row.rowNumber() + ": Trùng lịch giáo viên " + teacher.getFullName()
+                            + " (" + teacher.getEmployeeCode() + ") vào Thứ " + (dayOfWeek + 1) + " Tiết " + periodNumber + ".");
+                    continue;
+                }
+
+                if (classroom != null) {
+                    String roomSlotKey = classroom.getId() + "_" + dayOfWeek + "_" + timeSlot.getId();
+                    if (!classroomSlotKeys.add(roomSlotKey)) {
+                        errors.add("Dòng " + row.rowNumber() + ": Trùng phòng học " + classroom.getCode()
+                                + " vào Thứ " + (dayOfWeek + 1) + " Tiết " + periodNumber + ".");
+                        continue;
+                    }
+                }
+
+                validatedSlots.add(new ValidatedSlot(row.rowNumber(), sc, dayOfWeek, timeSlot, subject, teacher, classroom));
+            }
         }
 
         if (!errors.isEmpty()) {
@@ -442,20 +522,43 @@ public class TimetableImportServiceImpl implements TimetableImportService {
     public byte[] generateTemplate(String format) {
         List<SchoolClass> classes = schoolClassRepository.findAll();
         List<Subject> subjects = subjectRepository.findAll();
-        List<Employee> employees = employeeRepository.findAll();
         List<Classroom> classrooms = classroomRepository.findAll();
+        List<TimeSlot> timeSlots = timeSlotRepository.findAllByOrderBySessionAscPeriodNumberAsc();
+        List<TeacherSubjectQualification> activeQualifications = teacherSubjectQualificationRepository.findAll().stream()
+                .filter(q -> q.getStatus() == SubjectStatus.ACTIVE && q.getTeacher() != null && q.getSubject() != null)
+                .toList();
 
         String sampleClass = !classes.isEmpty() ? classes.get(0).getName() : "6A1";
-        String sampleSub1 = !subjects.isEmpty() ? subjects.get(0).getCode() : "TOAN";
-        String sampleSub2 = subjects.size() > 1 ? subjects.get(1).getCode() : "VAN";
-        String sampleTeacher1 = !employees.isEmpty() ? employees.get(0).getEmployeeCode() : "EMP-GV-001";
-        String sampleTeacher2 = employees.size() > 1 ? employees.get(1).getEmployeeCode() : sampleTeacher1;
         String sampleRoom = !classrooms.isEmpty() ? classrooms.get(0).getCode() : "";
 
+        // Ưu tiên chọn cặp (Môn học - Giáo viên) thực sự khớp chuyên môn từ DB để file mẫu import được ngay
+        String sampleSub1 = !subjects.isEmpty() ? subjects.get(0).getCode() : "MATH";
+        String sampleTeacher1 = "EMP-GV-001";
+        String sampleSub2 = subjects.size() > 1 ? subjects.get(1).getCode() : "LIT";
+        String sampleTeacher2 = "EMP-VAN-T01";
+
+        if (!activeQualifications.isEmpty()) {
+            TeacherSubjectQualification first = activeQualifications.get(0);
+            sampleSub1 = first.getSubject().getCode();
+            sampleTeacher1 = first.getTeacher().getEmployeeCode();
+
+            Optional<TeacherSubjectQualification> secondOpt = activeQualifications.stream()
+                    .filter(q -> !q.getSubject().getId().equals(first.getSubject().getId()))
+                    .findFirst();
+            if (secondOpt.isPresent()) {
+                sampleSub2 = secondOpt.get().getSubject().getCode();
+                sampleTeacher2 = secondOpt.get().getTeacher().getEmployeeCode();
+            } else {
+                sampleSub2 = sampleSub1;
+                sampleTeacher2 = sampleTeacher1;
+            }
+        }
+
+        // Minh họa cả tiết ghép liên tiếp (Tiết 1 -> 2) và tiết đơn (Tiết 3 -> 3)
         List<String[]> sampleRows = List.of(
-                new String[] { sampleClass, "2", "1", sampleSub1, sampleTeacher1, sampleRoom },
-                new String[] { sampleClass, "2", "2", sampleSub1, sampleTeacher1, sampleRoom },
-                new String[] { sampleClass, "3", "1", sampleSub2, sampleTeacher2, sampleRoom }
+                new String[] { sampleClass, "2", "1", "2", sampleSub1, sampleTeacher1, sampleRoom },
+                new String[] { sampleClass, "2", "3", "3", sampleSub2, sampleTeacher2, sampleRoom },
+                new String[] { sampleClass, "3", "1", "2", sampleSub2, sampleTeacher2, sampleRoom }
         );
 
         if ("csv".equalsIgnoreCase(format)) {
@@ -468,23 +571,156 @@ public class TimetableImportServiceImpl implements TimetableImportService {
             return sb.toString().getBytes(StandardCharsets.UTF_8);
         }
 
-        // Mặc định xuất file Excel .xlsx
+        // Mặc định xuất file Excel .xlsx gồm 2 sheet: ThoiKhoaBieu (dữ liệu) & HuongDan (hướng dẫn + ví dụ + tra cứu)
         try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sheet = wb.createSheet("ThoiKhoaBieu");
-            Row headerRow = sheet.createRow(0);
+            CellStyle titleStyle = createTitleStyle(wb);
+            CellStyle sectionStyle = createSectionStyle(wb);
+            CellStyle headerStyle = createHeaderStyle(wb, IndexedColors.DARK_TEAL.getIndex());
+            CellStyle guideHeaderStyle = createHeaderStyle(wb, IndexedColors.ROYAL_BLUE.getIndex());
+            CellStyle cellStyle = createBorderedCellStyle(wb, false);
+            CellStyle wrappedCellStyle = createBorderedCellStyle(wb, true);
+
+            // ── Sheet 1: Dữ liệu nhập TKB ────────────────────────────────────
+            Sheet dataSheet = wb.createSheet("ThoiKhoaBieu");
+            dataSheet.createFreezePane(0, 1);
+            Row headerRow = dataSheet.createRow(0);
+            headerRow.setHeightInPoints(24);
             for (int i = 0; i < TEMPLATE_HEADERS.length; i++) {
-                headerRow.createCell(i).setCellValue(TEMPLATE_HEADERS[i]);
+                Cell cell = headerRow.createCell(i);
+                cell.setCellValue(TEMPLATE_HEADERS[i]);
+                cell.setCellStyle(headerStyle);
             }
             for (int r = 0; r < sampleRows.size(); r++) {
-                Row dataRow = sheet.createRow(r + 1);
+                Row dataRow = dataSheet.createRow(r + 1);
                 String[] vals = sampleRows.get(r);
                 for (int c = 0; c < vals.length; c++) {
-                    dataRow.createCell(c).setCellValue(vals[c]);
+                    Cell cell = dataRow.createCell(c);
+                    cell.setCellValue(vals[c]);
+                    cell.setCellStyle(cellStyle);
                 }
             }
             for (int i = 0; i < TEMPLATE_HEADERS.length; i++) {
-                sheet.autoSizeColumn(i);
+                dataSheet.autoSizeColumn(i);
+                dataSheet.setColumnWidth(i, Math.max(dataSheet.getColumnWidth(i) + 1000, 4200));
             }
+
+            // ── Sheet 2: Hướng dẫn điền trường, Ví dụ & Bảng tra cứu ────────
+            Sheet guideSheet = wb.createSheet("HuongDan");
+            int rowIdx = 0;
+
+            Row titleRow = guideSheet.createRow(rowIdx++);
+            titleRow.setHeightInPoints(28);
+            Cell titleCell = titleRow.createCell(0);
+            titleCell.setCellValue("HƯỚNG DẪN ĐIỀN FILE IMPORT THỜI KHÓA BIỂU (CHỈ DÀNH CHO HIỆU TRƯỞNG)");
+            titleCell.setCellStyle(titleStyle);
+            guideSheet.addMergedRegion(new CellRangeAddress(0, 0, 0, 4));
+            rowIdx++;
+
+            // Bảng 1: Hướng dẫn từng cột & ví dụ
+            Row sec1 = guideSheet.createRow(rowIdx++);
+            Cell sec1Cell = sec1.createCell(0);
+            sec1Cell.setCellValue("1. BẢNG HƯỚNG DẪN ĐIỀN CÁC TRƯỜNG TRONG SHEET 'ThoiKhoaBieu'");
+            sec1Cell.setCellStyle(sectionStyle);
+            guideSheet.addMergedRegion(new CellRangeAddress(sec1.getRowNum(), sec1.getRowNum(), 0, 4));
+
+            String[] guideHeaders = { "Tên cột", "Bắt buộc", "Quy tắc / Định dạng", "Ví dụ hợp lệ", "Lưu ý kiểm tra" };
+            Row gHead = guideSheet.createRow(rowIdx++);
+            gHead.setHeightInPoints(22);
+            for (int i = 0; i < guideHeaders.length; i++) {
+                Cell c = gHead.createCell(i);
+                c.setCellValue(guideHeaders[i]);
+                c.setCellStyle(guideHeaderStyle);
+            }
+
+            List<String[]> fieldGuides = List.of(
+                    new String[] { "className", "Bắt buộc", "Tên lớp học khớp danh mục lớp của năm học", sampleClass, "Không phân biệt hoa thường; phải tồn tại trong hệ thống" },
+                    new String[] { "dayOfWeek", "Bắt buộc", "Thứ trong tuần từ 2 đến 7 (hoặc Thứ 2..Thứ 7, T2..T7)", "2 (hoặc Thứ 2)", "2 = Thứ 2, 3 = Thứ 3, ..., 7 = Thứ 7" },
+                    new String[] { "startPeriod", "Bắt buộc", "Số tiết bắt đầu (số nguyên theo danh mục TimeSlot)", "1", "Dùng để tách tiết liền nhau (VD: dạy tiết 1-2 nhập startPeriod=1)" },
+                    new String[] { "endPeriod", "Bắt buộc", "Số tiết kết thúc (phải >= startPeriod)", "2 (hoặc 1 nếu 1 tiết)", "Hệ thống tự trải đủ các tiết từ startPeriod đến endPeriod và check trùng từng tiết" },
+                    new String[] { "subjectCode", "Bắt buộc", "Mã môn học (hoặc tên môn) có trong danh mục", sampleSub1, "Phải khớp chuyên môn giảng dạy của giáo viên ở cột teacherCode" },
+                    new String[] { "teacherCode", "Bắt buộc", "Mã nhân viên của giáo viên giảng dạy", sampleTeacher1, "Bắt buộc có chuyên môn ACTIVE dạy subjectCode; không trùng lịch cùng thứ/tiết" },
+                    new String[] { "classroomCode", "Tùy chọn", "Mã phòng học (hoặc tên phòng), có thể để trống", sampleRoom.isEmpty() ? "P101" : sampleRoom, "Nếu nhập phòng, hệ thống kiểm tra không trùng phòng cùng thứ/tiết" }
+            );
+            for (String[] fg : fieldGuides) {
+                Row r = guideSheet.createRow(rowIdx++);
+                for (int i = 0; i < fg.length; i++) {
+                    Cell c = r.createCell(i);
+                    c.setCellValue(fg[i]);
+                    c.setCellStyle(wrappedCellStyle);
+                }
+            }
+            rowIdx++;
+
+            // Bảng 2: Quy đổi Tiết học <-> Khung giờ
+            Row sec2 = guideSheet.createRow(rowIdx++);
+            Cell sec2Cell = sec2.createCell(0);
+            sec2Cell.setCellValue("2. BẢNG QUY ĐỔI SỐ TIẾT ↔ KHUNG GIỜ CHUẨN (TIME SLOTS)");
+            sec2Cell.setCellStyle(sectionStyle);
+            guideSheet.addMergedRegion(new CellRangeAddress(sec2.getRowNum(), sec2.getRowNum(), 0, 4));
+
+            String[] slotHeaders = { "Số tiết", "Buổi", "Giờ bắt đầu", "Giờ kết thúc", "Ghi chú" };
+            Row sHead = guideSheet.createRow(rowIdx++);
+            sHead.setHeightInPoints(22);
+            for (int i = 0; i < slotHeaders.length; i++) {
+                Cell c = sHead.createCell(i);
+                c.setCellValue(slotHeaders[i]);
+                c.setCellStyle(guideHeaderStyle);
+            }
+            for (TimeSlot ts : timeSlots) {
+                Row r = guideSheet.createRow(rowIdx++);
+                String sessionLabel = ts.getSession() == TimeSlotSession.MORNING ? "Buổi Sáng" : "Buổi Chiều";
+                String[] vals = {
+                        String.valueOf(ts.getPeriodNumber()),
+                        sessionLabel,
+                        ts.getStartTime() != null ? ts.getStartTime().toString() : "",
+                        ts.getEndTime() != null ? ts.getEndTime().toString() : "",
+                        "Nhập " + ts.getPeriodNumber() + " vào startPeriod / endPeriod"
+                };
+                for (int i = 0; i < vals.length; i++) {
+                    Cell c = r.createCell(i);
+                    c.setCellValue(vals[i]);
+                    c.setCellStyle(cellStyle);
+                }
+            }
+            rowIdx++;
+
+            // Bảng 3: Danh sách tham chiếu Môn học <-> Giáo viên hợp lệ chuyên môn
+            Row sec3 = guideSheet.createRow(rowIdx++);
+            Cell sec3Cell = sec3.createCell(0);
+            sec3Cell.setCellValue("3. DANH SÁCH THAM CHIẾU MÔN HỌC ↔ GIÁO VIÊN ĐÚNG CHUYÊN MÔN");
+            sec3Cell.setCellStyle(sectionStyle);
+            guideSheet.addMergedRegion(new CellRangeAddress(sec3.getRowNum(), sec3.getRowNum(), 0, 4));
+
+            String[] qualHeaders = { "subjectCode", "Tên môn học", "teacherCode", "Họ và tên giáo viên", "Trình độ / Chuyên môn" };
+            Row qHead = guideSheet.createRow(rowIdx++);
+            qHead.setHeightInPoints(22);
+            for (int i = 0; i < qualHeaders.length; i++) {
+                Cell c = qHead.createCell(i);
+                c.setCellValue(qualHeaders[i]);
+                c.setCellStyle(guideHeaderStyle);
+            }
+            for (TeacherSubjectQualification q : activeQualifications) {
+                Row r = guideSheet.createRow(rowIdx++);
+                String[] vals = {
+                        q.getSubject().getCode(),
+                        q.getSubject().getName(),
+                        q.getTeacher().getEmployeeCode(),
+                        q.getTeacher().getFullName(),
+                        q.getQualificationLevel() != null ? q.getQualificationLevel() : "Đạt chuẩn"
+                };
+                for (int i = 0; i < vals.length; i++) {
+                    Cell c = r.createCell(i);
+                    c.setCellValue(vals[i]);
+                    c.setCellStyle(cellStyle);
+                }
+            }
+
+            guideSheet.setColumnWidth(0, 5200);
+            guideSheet.setColumnWidth(1, 5200);
+            guideSheet.setColumnWidth(2, 11500);
+            guideSheet.setColumnWidth(3, 7200);
+            guideSheet.setColumnWidth(4, 13000);
+
             wb.write(out);
             return out.toByteArray();
         } catch (IOException e) {
@@ -492,8 +728,59 @@ public class TimetableImportServiceImpl implements TimetableImportService {
         }
     }
 
+    private CellStyle createTitleStyle(Workbook wb) {
+        CellStyle style = wb.createCellStyle();
+        Font font = wb.createFont();
+        font.setBold(true);
+        font.setFontHeightInPoints((short) 13);
+        font.setColor(IndexedColors.DARK_BLUE.getIndex());
+        style.setFont(font);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        return style;
+    }
+
+    private CellStyle createSectionStyle(Workbook wb) {
+        CellStyle style = wb.createCellStyle();
+        Font font = wb.createFont();
+        font.setBold(true);
+        font.setFontHeightInPoints((short) 11);
+        font.setColor(IndexedColors.DARK_TEAL.getIndex());
+        style.setFont(font);
+        return style;
+    }
+
+    private CellStyle createHeaderStyle(Workbook wb, short bgColorIdx) {
+        CellStyle style = wb.createCellStyle();
+        Font font = wb.createFont();
+        font.setBold(true);
+        font.setColor(IndexedColors.WHITE.getIndex());
+        style.setFont(font);
+        style.setFillForegroundColor(bgColorIdx);
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        style.setAlignment(HorizontalAlignment.CENTER);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        return style;
+    }
+
+    private CellStyle createBorderedCellStyle(Workbook wb, boolean wrapText) {
+        CellStyle style = wb.createCellStyle();
+        style.setWrapText(wrapText);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        return style;
+    }
+
     private List<ParsedRow> parseCsv(MultipartFile file) throws IOException {
         List<ParsedRow> rows = new ArrayList<>();
+        boolean legacySinglePeriodLayout = false;
+        boolean headerChecked = false;
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
@@ -509,17 +796,13 @@ public class TimetableImportServiceImpl implements TimetableImportService {
                 }
                 String delimiter = trimmed.contains(";") && !trimmed.contains(",") ? ";" : ",";
                 String[] cols = trimmed.split(delimiter, -1);
-                if (rows.isEmpty() && isHeaderRow(cols)) {
+                if (!headerChecked && rows.isEmpty() && isHeaderRow(cols)) {
+                    headerChecked = true;
+                    legacySinglePeriodLayout = isLegacySinglePeriodHeader(cols);
                     continue;
                 }
-                rows.add(new ParsedRow(
-                        lineNum,
-                        getCol(cols, 0),
-                        getCol(cols, 1),
-                        getCol(cols, 2),
-                        getCol(cols, 3),
-                        getCol(cols, 4),
-                        getCol(cols, 5)));
+                headerChecked = true;
+                rows.add(toParsedRow(lineNum, cols, legacySinglePeriodLayout));
             }
         }
         return rows;
@@ -528,6 +811,8 @@ public class TimetableImportServiceImpl implements TimetableImportService {
     private List<ParsedRow> parseExcel(MultipartFile file) throws IOException {
         List<ParsedRow> rows = new ArrayList<>();
         DataFormatter formatter = new DataFormatter();
+        boolean legacySinglePeriodLayout = false;
+        boolean headerChecked = false;
         try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
             Sheet sheet = workbook.getSheetAt(0);
             if (sheet == null) {
@@ -538,9 +823,9 @@ public class TimetableImportServiceImpl implements TimetableImportService {
                 if (row == null) {
                     continue;
                 }
-                String[] cols = new String[6];
+                String[] cols = new String[7];
                 boolean allBlank = true;
-                for (int c = 0; c < 6; c++) {
+                for (int c = 0; c < 7; c++) {
                     Cell cell = row.getCell(c);
                     String val = cell != null ? formatter.formatCellValue(cell).trim() : "";
                     cols[c] = val;
@@ -551,15 +836,48 @@ public class TimetableImportServiceImpl implements TimetableImportService {
                 if (allBlank) {
                     continue;
                 }
-                if (i == 0 && isHeaderRow(cols)) {
+                if (!headerChecked && rows.isEmpty() && isHeaderRow(cols)) {
+                    headerChecked = true;
+                    legacySinglePeriodLayout = isLegacySinglePeriodHeader(cols);
                     continue;
                 }
-                rows.add(new ParsedRow(
-                        i + 1,
-                        cols[0], cols[1], cols[2], cols[3], cols[4], cols[5]));
+                headerChecked = true;
+                rows.add(toParsedRow(i + 1, cols, legacySinglePeriodLayout));
             }
         }
         return rows;
+    }
+
+    private ParsedRow toParsedRow(int rowNum, String[] cols, boolean legacySinglePeriodLayout) {
+        if (legacySinglePeriodLayout) {
+            String period = getCol(cols, 2);
+            return new ParsedRow(
+                    rowNum,
+                    getCol(cols, 0),
+                    getCol(cols, 1),
+                    period,
+                    period,
+                    getCol(cols, 3),
+                    getCol(cols, 4),
+                    getCol(cols, 5));
+        }
+        return new ParsedRow(
+                rowNum,
+                getCol(cols, 0),
+                getCol(cols, 1),
+                getCol(cols, 2),
+                getCol(cols, 3),
+                getCol(cols, 4),
+                getCol(cols, 5),
+                getCol(cols, 6));
+    }
+
+    private boolean isLegacySinglePeriodHeader(String[] cols) {
+        String col2 = getCol(cols, 2).toUpperCase(Locale.ROOT);
+        String col3 = getCol(cols, 3).toUpperCase(Locale.ROOT);
+        boolean col2IsSinglePeriod = col2.contains("PERIODNUMBER") || (col2.contains("PERIOD") && !col2.contains("START"));
+        boolean col3IsSubject = col3.contains("SUBJECT") || col3.contains("MON") || col3.contains("MÔN");
+        return col2IsSinglePeriod && col3IsSubject;
     }
 
     private boolean isHeaderRow(String[] cols) {

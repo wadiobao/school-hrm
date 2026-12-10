@@ -5,17 +5,21 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.kltn.school_hrm.module.attendance.dto.request.AttendanceSummaryExportRequest;
 import com.kltn.school_hrm.module.attendance.dto.response.AttendanceRecordResponse;
 import com.kltn.school_hrm.module.attendance.service.AttendanceRecordService;
+import com.kltn.school_hrm.module.attendance.service.implement.AttendanceExcelExportService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -32,6 +36,7 @@ import lombok.RequiredArgsConstructor;
 public class AttendanceRecordController {
 
     private final AttendanceRecordService recordService;
+    private final AttendanceExcelExportService excelExportService;
 
     /**
      * GET /api/attendance-records/{id}
@@ -88,5 +93,27 @@ public class AttendanceRecordController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
         return ResponseEntity.ok(recordService.reAggregateAll(fromDate, toDate));
+    }
+
+    /**
+     * Xuất báo cáo tổng hợp chấm công ra file Excel (.xlsx).
+     */
+    @PostMapping("/api/attendance-records/export-excel")
+    public ResponseEntity<byte[]> exportSummaryExcel(@RequestBody AttendanceSummaryExportRequest request) {
+        byte[] content = excelExportService.exportSummaryExcel(request);
+        String from = (request != null && request.getFromDate() != null)
+                ? request.getFromDate().replaceAll("[^0-9\\-]", "")
+                : "";
+        String to = (request != null && request.getToDate() != null)
+                ? request.getToDate().replaceAll("[^0-9\\-]", "")
+                : "";
+        String filename = "bao_cao_tong_hop_cham_cong"
+                + (!from.isEmpty() ? "_" + from : "")
+                + (!to.isEmpty() ? "_" + to : "")
+                + ".xlsx";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(content);
     }
 }

@@ -18,5 +18,7 @@ public class LoginResponse {
 	private String roleName;
 	private Long employeeId;
 	private String employeeCode;
+	private String positionCode;
+	private String positionName;
 	private String accessToken;
 }

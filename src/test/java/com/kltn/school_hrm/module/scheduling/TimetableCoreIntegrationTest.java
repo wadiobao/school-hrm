@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -15,9 +16,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.kltn.school_hrm.module.academic.entity.AcademicYear;
 import com.kltn.school_hrm.module.academic.entity.Classroom;
@@ -30,6 +37,7 @@ import com.kltn.school_hrm.module.academic.repository.ClassroomRepository;
 import com.kltn.school_hrm.module.academic.repository.SchoolClassRepository;
 import com.kltn.school_hrm.module.academic.repository.SemesterRepository;
 import com.kltn.school_hrm.module.academic.repository.SubjectRepository;
+import com.kltn.school_hrm.module.attendance.dto.request.AttendanceSummaryExportRequest;
 import com.kltn.school_hrm.module.attendance.dto.response.AttendanceCalculationResult;
 import com.kltn.school_hrm.module.attendance.entity.Attendance;
 import com.kltn.school_hrm.module.attendance.entity.AttendanceRecord;
@@ -37,7 +45,9 @@ import com.kltn.school_hrm.module.attendance.entity.AttendanceSession;
 import com.kltn.school_hrm.module.attendance.entity.EmployeeShiftAssignment;
 import com.kltn.school_hrm.module.attendance.entity.Shift;
 import com.kltn.school_hrm.module.attendance.service.implement.AttendanceCalculationServiceImpl;
+import com.kltn.school_hrm.module.attendance.service.implement.AttendanceExcelExportService;
 import com.kltn.school_hrm.module.attendance.service.implement.TimetableScheduleResolver;
+import com.kltn.school_hrm.module.core.entity.Position;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.module.leave.entity.LeaveRequest;
@@ -56,18 +66,24 @@ import com.kltn.school_hrm.module.scheduling.service.implement.TimetableEntrySer
 import com.kltn.school_hrm.module.scheduling.service.implement.TimetableImportServiceImpl;
 import com.kltn.school_hrm.module.scheduling.statemachine.TimetableStateMachine;
 import com.kltn.school_hrm.module.teaching.dto.response.TeacherWorkloadResponse;
+import com.kltn.school_hrm.module.teaching.entity.TeacherSubjectQualification;
 import com.kltn.school_hrm.module.teaching.entity.TeachingAssignment;
 import com.kltn.school_hrm.module.teaching.repository.TeacherSubjectQualificationRepository;
 import com.kltn.school_hrm.module.teaching.repository.TeachingAssignmentRepository;
 import com.kltn.school_hrm.module.teaching.repository.TeachingNormRepository;
 import com.kltn.school_hrm.module.teaching.service.implement.TeacherWorkloadServiceImpl;
+import com.kltn.school_hrm.shared.configuration.dto.CustomPrincipal;
 import com.kltn.school_hrm.shared.enums.Enums.AcademicStatus;
 import com.kltn.school_hrm.shared.enums.Enums.AttendanceStatus;
 import com.kltn.school_hrm.shared.enums.Enums.ClassroomStatus;
 import com.kltn.school_hrm.shared.enums.Enums.EmployeeStatus;
+import com.kltn.school_hrm.shared.enums.Enums.PositionCode;
 import com.kltn.school_hrm.shared.enums.Enums.RequestStatus;
+import com.kltn.school_hrm.shared.enums.Enums.SubjectStatus;
 import com.kltn.school_hrm.shared.enums.Enums.TeachingAssignmentStatus;
+import com.kltn.school_hrm.shared.enums.Enums.TimeSlotSession;
 import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
+import com.kltn.school_hrm.shared.utils.SchedulingSecurity;
 
 class TimetableCoreIntegrationTest {
 
@@ -205,12 +221,13 @@ class TimetableCoreIntegrationTest {
         TimeSlotRepository tsRepo = mock(TimeSlotRepository.class);
         ClassroomRepository roomRepo = mock(ClassroomRepository.class);
         TeachingAssignmentRepository taRepo = mock(TeachingAssignmentRepository.class);
+        TeacherSubjectQualificationRepository qualRepo = mock(TeacherSubjectQualificationRepository.class);
         TimetableRepository ttRepo = mock(TimetableRepository.class);
         TimetableEntryRepository entryRepo = mock(TimetableEntryRepository.class);
         ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
 
         TimetableImportServiceImpl importService = new TimetableImportServiceImpl(
-                semRepo, classRepo, subjRepo, empRepo, tsRepo, roomRepo, taRepo, ttRepo, entryRepo, publisher);
+                semRepo, classRepo, subjRepo, empRepo, tsRepo, roomRepo, taRepo, qualRepo, ttRepo, entryRepo, publisher);
 
         AcademicYear ay = AcademicYear.builder().id(1L).name("2025-2026").build();
         Semester sem = Semester.builder().id(1L).name("HK1").academicYear(ay)
@@ -218,14 +235,18 @@ class TimetableCoreIntegrationTest {
         SchoolClass sc = SchoolClass.builder().id(10L).name("10A1").gradeLevel(10).academicYear(ay).build();
         Subject subj = Subject.builder().id(20L).code("MATH").name("Toán").build();
         Employee teacher = Employee.builder().id(30L).employeeCode("EMP-GV-001").fullName("GV Toán").build();
-        TimeSlot slot = TimeSlot.builder().id(1L).periodNumber(1).startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(7, 45)).build();
+        TimeSlot slot1 = TimeSlot.builder().id(1L).periodNumber(1).session(TimeSlotSession.MORNING).startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(7, 45)).build();
+        TimeSlot slot2 = TimeSlot.builder().id(2L).periodNumber(2).session(TimeSlotSession.MORNING).startTime(LocalTime.of(7, 50)).endTime(LocalTime.of(8, 35)).build();
+        TeacherSubjectQualification qual = TeacherSubjectQualification.builder()
+                .teacher(teacher).subject(subj).qualificationLevel("Cử nhân SP Toán").status(SubjectStatus.ACTIVE).build();
 
         when(semRepo.findById(1L)).thenReturn(Optional.of(sem));
         when(classRepo.findAll()).thenReturn(List.of(sc));
         when(subjRepo.findAll()).thenReturn(List.of(subj));
         when(empRepo.findAll()).thenReturn(List.of(teacher));
-        when(tsRepo.findAllByOrderBySessionAscPeriodNumberAsc()).thenReturn(List.of(slot));
+        when(tsRepo.findAllByOrderBySessionAscPeriodNumberAsc()).thenReturn(List.of(slot1, slot2));
         when(roomRepo.findAll()).thenReturn(List.of());
+        when(qualRepo.findAll()).thenReturn(List.of(qual));
         when(taRepo.findBySchoolClassIdAndSubjectId(10L, 20L)).thenReturn(Optional.empty());
         when(taRepo.save(org.mockito.ArgumentMatchers.any())).thenAnswer(inv -> {
             TeachingAssignment ta = inv.getArgument(0);
@@ -238,13 +259,139 @@ class TimetableCoreIntegrationTest {
             return tt;
         });
 
-        String csv = "\uFEFFclassName,dayOfWeek,periodNumber,subjectCode,teacherCode,classroomCode\n10A1,2,1,MATH,EMP-GV-001,\n";
+        String csv = "\uFEFFclassName,dayOfWeek,startPeriod,endPeriod,subjectCode,teacherCode,classroomCode\n10A1,2,1,2,MATH,EMP-GV-001,\n";
         MockMultipartFile file = new MockMultipartFile("file", "tkb.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
 
         TimetableImportResultResponse res = importService.importTimetable(file, 1L, false, true);
         assertTrue(res.isSuccess(), () -> "Expected success but got errors: " + res.getErrors());
         assertEquals(1, res.getTotalRowsRead());
-        assertEquals(1, res.getTotalPeriodsImported());
+        assertEquals(2, res.getTotalPeriodsImported());
+    }
+
+    @Test
+    void importRejectsTeacherSubjectMismatchAndInvalidPeriodRangeAndGeneratesGuideSheet() throws Exception {
+        SemesterRepository semRepo = mock(SemesterRepository.class);
+        SchoolClassRepository classRepo = mock(SchoolClassRepository.class);
+        SubjectRepository subjRepo = mock(SubjectRepository.class);
+        EmployeeRepository empRepo = mock(EmployeeRepository.class);
+        TimeSlotRepository tsRepo = mock(TimeSlotRepository.class);
+        ClassroomRepository roomRepo = mock(ClassroomRepository.class);
+        TeachingAssignmentRepository taRepo = mock(TeachingAssignmentRepository.class);
+        TeacherSubjectQualificationRepository qualRepo = mock(TeacherSubjectQualificationRepository.class);
+        TimetableRepository ttRepo = mock(TimetableRepository.class);
+        TimetableEntryRepository entryRepo = mock(TimetableEntryRepository.class);
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+
+        TimetableImportServiceImpl importService = new TimetableImportServiceImpl(
+                semRepo, classRepo, subjRepo, empRepo, tsRepo, roomRepo, taRepo, qualRepo, ttRepo, entryRepo, publisher);
+
+        AcademicYear ay = AcademicYear.builder().id(1L).name("2025-2026").build();
+        Semester sem = Semester.builder().id(1L).name("HK1").academicYear(ay)
+                .startDate(LocalDate.of(2025, 9, 1)).endDate(LocalDate.of(2025, 12, 31)).build();
+        SchoolClass sc = SchoolClass.builder().id(10L).name("10A1").gradeLevel(10).academicYear(ay).build();
+        Subject math = Subject.builder().id(20L).code("MATH").name("Toán").build();
+        Subject lit = Subject.builder().id(21L).code("LIT").name("Ngữ văn").build();
+        Employee mathTeacher = Employee.builder().id(30L).employeeCode("EMP-GV-001").fullName("GV Toán").build();
+        TimeSlot slot1 = TimeSlot.builder().id(1L).periodNumber(1).session(TimeSlotSession.MORNING).startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(7, 45)).build();
+        TimeSlot slot2 = TimeSlot.builder().id(2L).periodNumber(2).session(TimeSlotSession.MORNING).startTime(LocalTime.of(7, 50)).endTime(LocalTime.of(8, 35)).build();
+        TeacherSubjectQualification mathQual = TeacherSubjectQualification.builder()
+                .teacher(mathTeacher).subject(math).qualificationLevel("Cử nhân SP Toán").status(SubjectStatus.ACTIVE).build();
+
+        when(semRepo.findById(1L)).thenReturn(Optional.of(sem));
+        when(classRepo.findAll()).thenReturn(List.of(sc));
+        when(subjRepo.findAll()).thenReturn(List.of(math, lit));
+        when(empRepo.findAll()).thenReturn(List.of(mathTeacher));
+        when(tsRepo.findAllByOrderBySessionAscPeriodNumberAsc()).thenReturn(List.of(slot1, slot2));
+        when(roomRepo.findAll()).thenReturn(List.of());
+        when(qualRepo.findAll()).thenReturn(List.of(mathQual));
+
+        // Dòng 2: GV Toán dạy môn Ngữ văn -> sai chuyên môn; Dòng 3: endPeriod < startPeriod
+        String badCsv = "className,dayOfWeek,startPeriod,endPeriod,subjectCode,teacherCode,classroomCode\n"
+                + "10A1,2,1,2,LIT,EMP-GV-001,\n"
+                + "10A1,3,3,1,MATH,EMP-GV-001,\n";
+        MockMultipartFile file = new MockMultipartFile("file", "bad.csv", "text/csv", badCsv.getBytes(StandardCharsets.UTF_8));
+
+        TimetableImportResultResponse res = importService.importTimetable(file, 1L, false, false);
+        assertFalse(res.isSuccess());
+        assertEquals(2, res.getErrors().size());
+        assertTrue(res.getErrors().get(0).contains("không có chuyên môn dạy môn"));
+        assertTrue(res.getErrors().get(1).contains("không được nhỏ hơn tiết bắt đầu"));
+
+        // Kiểm tra file mẫu Excel (.xlsx) có đủ 2 sheet: ThoiKhoaBieu (7 cột) & HuongDan
+        byte[] xlsxBytes = importService.generateTemplate("xlsx");
+        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(xlsxBytes))) {
+            assertEquals(2, wb.getNumberOfSheets());
+            Sheet dataSheet = wb.getSheet("ThoiKhoaBieu");
+            Sheet guideSheet = wb.getSheet("HuongDan");
+            assertNotNull(dataSheet);
+            assertNotNull(guideSheet);
+            assertEquals("startPeriod", dataSheet.getRow(0).getCell(2).getStringCellValue());
+            assertEquals("endPeriod", dataSheet.getRow(0).getCell(3).getStringCellValue());
+            assertTrue(guideSheet.getRow(0).getCell(0).getStringCellValue().contains("HƯỚNG DẪN"));
+        }
+    }
+
+    @Test
+    void onlyPrincipalCanImportTimetable() {
+        EmployeeRepository empRepo = mock(EmployeeRepository.class);
+        SchedulingSecurity security = new SchedulingSecurity(empRepo);
+
+        Employee principal = Employee.builder().id(1L).position(Position.builder().code(PositionCode.PRINCIPAL).name("Hiệu trưởng").build()).build();
+        Employee vicePrincipal = Employee.builder().id(2L).position(Position.builder().code(PositionCode.VICE_PRINCIPAL).name("Phó hiệu trưởng").build()).build();
+        Employee hrManager = Employee.builder().id(3L).position(Position.builder().code(PositionCode.HEAD_OF_HR).name("Trưởng phòng NS").build()).build();
+
+        when(empRepo.findByUserId(101L)).thenReturn(Optional.of(principal));
+        when(empRepo.findByUserId(102L)).thenReturn(Optional.of(vicePrincipal));
+        when(empRepo.findByUserId(103L)).thenReturn(Optional.of(hrManager));
+
+        try {
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                    new CustomPrincipal(101L), null,
+                    List.of(new SimpleGrantedAuthority("BOARD_OF_DIRECTORS"))));
+            assertTrue(security.canImportTimetable());
+
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                    new CustomPrincipal(102L), null,
+                    List.of(new SimpleGrantedAuthority("BOARD_OF_DIRECTORS"))));
+            assertFalse(security.canImportTimetable());
+
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                    new CustomPrincipal(103L), null,
+                    List.of(new SimpleGrantedAuthority("HR_MANAGER"))));
+            assertFalse(security.canImportTimetable());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void attendanceSummaryExportsValidXlsxWorkbook() throws Exception {
+        AttendanceExcelExportService exportService = new AttendanceExcelExportService();
+        AttendanceSummaryExportRequest req = AttendanceSummaryExportRequest.builder()
+                .fromDate("2026-12-01")
+                .toDate("2026-12-10")
+                .rows(List.of(
+                        AttendanceSummaryExportRequest.SummaryRow.builder()
+                                .employeeCode("EMP-GV-001")
+                                .employeeName("Nguyễn Văn A")
+                                .departmentName("Bộ môn Toán")
+                                .positionName("Giáo viên")
+                                .workDays(8).onTimeDays(7).lateDays(1).totalLateMinutes(10)
+                                .earlyDays(0).totalEarlyMinutes(0).outsideDays(0).incompleteDays(0)
+                                .totalWorkedMinutes(3840).overallLabel("Có đi muộn (1 lần)")
+                                .build()
+                ))
+                .build();
+
+        byte[] xlsx = exportService.exportSummaryExcel(req);
+        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(xlsx))) {
+            Sheet sheet = wb.getSheet("BaoCaoChamCong");
+            assertNotNull(sheet);
+            assertEquals("BÁO CÁO TỔNG HỢP CHẤM CÔNG NHÂN SỰ", sheet.getRow(0).getCell(0).getStringCellValue());
+            assertEquals("EMP-GV-001", sheet.getRow(4).getCell(1).getStringCellValue());
+            assertEquals(8.0, sheet.getRow(4).getCell(5).getNumericCellValue());
+            assertEquals("SUM(F5:F5)", sheet.getRow(5).getCell(5).getCellFormula());
+        }
     }
 
     @Test

@@ -10,7 +10,7 @@
         <div class="alert alert-info border-0 shadow-sm d-flex align-items-center mb-4 py-2 px-3 bg-primary bg-opacity-10 text-primary" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
             <i class="bi bi-shield-lock-fill fs-5 me-2"></i>
             <div class="small">
-                <strong>Phân quyền quản lý:</strong> Chỉ có <strong>Trưởng ban nhân sự (HEAD_OF_HR)</strong> hoặc <strong>Phó hiệu trưởng / Ban Giám hiệu (VICE_PRINCIPAL)</strong> mới có thẩm quyền thiết lập, xếp lịch, kiểm tra ràng buộc và công bố thời khóa biểu.
+                <strong>Phân quyền quản lý:</strong> Chỉ có <strong>Trưởng ban nhân sự (HEAD_OF_HR)</strong> hoặc <strong>Ban Giám hiệu (Hiệu trưởng / Phó hiệu trưởng)</strong> mới có thẩm quyền thiết lập, chỉnh sửa và công bố thời khóa biểu. Riêng chức năng <strong>Import Thời khóa biểu từ Excel / CSV</strong> chỉ dành cho <strong>Hiệu trưởng (PRINCIPAL)</strong>.
             </div>
         </div>
 
@@ -79,7 +79,7 @@
                                 <button class="btn btn-outline-success btn-sm" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openCreateTimetableModal()" title="Tạo thời khóa biểu thủ công cho lớp này">
                                     <i class="bi bi-plus-lg me-1"></i> Tạo TKB
                                 </button>
-                                <button class="btn btn-success btn-sm fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openImportTimetableModal()" title="Import Thời khóa biểu & Phân công giảng dạy từ file Excel / CSV">
+                                <button class="btn btn-success btn-sm fw-semibold d-none principal-only-import-btn" onclick="openImportTimetableModal()" title="Chỉ Hiệu trưởng mới có quyền Import Thời khóa biểu từ file Excel / CSV">
                                     <i class="bi bi-file-earmark-spreadsheet me-1"></i> Import Excel/CSV
                                 </button>
                             </div>
@@ -243,7 +243,7 @@
                             <button class="btn btn-primary btn-sm fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openManualTimetableBuilder()" title="Mở giao diện nhập thời khóa biểu thủ công theo lớp kèm kiểm tra lịch khả dụng">
                                 <i class="bi bi-pencil-square me-1"></i> Nhập TKB thủ công
                             </button>
-                            <button class="btn btn-success btn-sm fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openImportTimetableModal()">
+                            <button class="btn btn-success btn-sm fw-semibold d-none principal-only-import-btn" onclick="openImportTimetableModal()" title="Chỉ Hiệu trưởng mới có quyền Import Thời khóa biểu từ Excel / CSV">
                                 <i class="bi bi-file-earmark-spreadsheet me-1"></i> Import TKB từ Excel / CSV
                             </button>
                             <button class="btn btn-outline-secondary btn-sm" onclick="window.print()">
@@ -619,19 +619,75 @@
                     <div class="modal-body">
                         <div class="alert alert-light border small mb-3">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                                <strong class="text-primary"><i class="bi bi-info-circle me-1"></i> Cấu trúc cột chuẩn (6 cột):</strong>
+                                <strong class="text-primary">
+                                    <i class="bi bi-table me-1"></i> Bảng hướng dẫn điền các trường trong file mẫu (7 cột — Chỉ Hiệu trưởng)
+                                </strong>
                                 <div class="d-flex gap-2">
                                     <button type="button" class="btn btn-outline-success btn-sm py-0" onclick="downloadTimetableTemplate('xlsx')">
-                                        <i class="bi bi-download me-1"></i> Tải mẫu Excel (.xlsx)
+                                        <i class="bi bi-download me-1"></i> Tải mẫu Excel (.xlsx có sheet Hướng dẫn)
                                     </button>
                                     <button type="button" class="btn btn-outline-primary btn-sm py-0" onclick="downloadTimetableTemplate('csv')">
                                         <i class="bi bi-filetype-csv me-1"></i> Tải mẫu CSV (.csv)
                                     </button>
                                 </div>
                             </div>
-                            <code class="d-block bg-white p-2 rounded border text-dark">
-                                className | dayOfWeek (2-7) | periodNumber (1-9) | subjectCode | teacherCode | classroomCode (tùy chọn)
-                            </code>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered bg-white mb-2 align-middle" style="font-size: 0.78rem;">
+                                    <thead class="table-primary">
+                                        <tr>
+                                            <th style="width: 15%;">Tên cột</th>
+                                            <th style="width: 11%;" class="text-center">Bắt buộc</th>
+                                            <th style="width: 48%;">Quy tắc &amp; Ý nghĩa</th>
+                                            <th style="width: 26%;">Ví dụ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td><code>className</code></td>
+                                            <td class="text-center"><span class="badge bg-danger bg-opacity-75">Có</span></td>
+                                            <td>Tên lớp học đã có trong năm học</td>
+                                            <td><code>6A1</code>, <code>10A1</code></td>
+                                        </tr>
+                                        <tr>
+                                            <td><code>dayOfWeek</code></td>
+                                            <td class="text-center"><span class="badge bg-danger bg-opacity-75">Có</span></td>
+                                            <td>Thứ trong tuần (2 = Thứ 2, ..., 7 = Thứ 7)</td>
+                                            <td><code>2</code> hoặc <code>Thứ 2</code></td>
+                                        </tr>
+                                        <tr>
+                                            <td><code>startPeriod</code></td>
+                                            <td class="text-center"><span class="badge bg-danger bg-opacity-75">Có</span></td>
+                                            <td>Số tiết bắt đầu (theo danh mục TimeSlot)</td>
+                                            <td><code>1</code> (từ Tiết 1)</td>
+                                        </tr>
+                                        <tr>
+                                            <td><code>endPeriod</code></td>
+                                            <td class="text-center"><span class="badge bg-danger bg-opacity-75">Có</span></td>
+                                            <td>Số tiết kết thúc (&ge; <code>startPeriod</code>; tự trải đủ các tiết liên tiếp)</td>
+                                            <td><code>2</code> (ghép Tiết 1–2) hoặc <code>1</code></td>
+                                        </tr>
+                                        <tr>
+                                            <td><code>subjectCode</code></td>
+                                            <td class="text-center"><span class="badge bg-danger bg-opacity-75">Có</span></td>
+                                            <td>Mã môn học (phải khớp chuyên môn của giáo viên ở <code>teacherCode</code>)</td>
+                                            <td><code>MATH</code>, <code>LIT</code>, <code>IT</code></td>
+                                        </tr>
+                                        <tr>
+                                            <td><code>teacherCode</code></td>
+                                            <td class="text-center"><span class="badge bg-danger bg-opacity-75">Có</span></td>
+                                            <td>Mã nhân viên giáo viên có chuyên môn dạy <code>subjectCode</code></td>
+                                            <td><code>EMP-GV-001</code></td>
+                                        </tr>
+                                        <tr>
+                                            <td><code>classroomCode</code></td>
+                                            <td class="text-center"><span class="badge bg-secondary">Tùy chọn</span></td>
+                                            <td>Mã phòng học (để trống nếu học tại phòng cố định của lớp)</td>
+                                            <td><code>P101</code></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div id="import-timeslot-ref" class="text-muted" style="font-size: 0.74rem;"></div>
                         </div>
 
                         <div class="row g-3 mb-3">
@@ -788,9 +844,41 @@
             let cachedClassrooms = [];
             let cachedTimeSlots = [];
             let cachedClassAssignments = [];
+            let canImportTimetableUser = false;
+
+            function resolvePrincipalImportPermission() {
+                const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+                if (!user) {
+                    canImportTimetableUser = false;
+                } else if (user.positionCode) {
+                    canImportTimetableUser = user.positionCode === 'PRINCIPAL';
+                } else {
+                    // Fallback cho phiên đăng nhập cũ chưa lưu positionCode trong localStorage
+                    const empMatch = (cachedTeachers || []).find(t => t.id === user.employeeId);
+                    if (empMatch && empMatch.positionCode) {
+                        canImportTimetableUser = empMatch.positionCode === 'PRINCIPAL';
+                    } else if (empMatch && empMatch.position && empMatch.position.code) {
+                        canImportTimetableUser = empMatch.position.code === 'PRINCIPAL';
+                    } else if (empMatch && empMatch.positionName) {
+                        canImportTimetableUser = empMatch.positionName.trim().toLowerCase() === 'hiệu trưởng';
+                    } else {
+                        canImportTimetableUser = user.roleCode === 'BOARD_OF_DIRECTORS' && user.username === 'principal';
+                    }
+                }
+
+                document.querySelectorAll('.principal-only-import-btn').forEach(btn => {
+                    if (canImportTimetableUser) {
+                        btn.classList.remove('d-none');
+                    } else {
+                        btn.classList.add('d-none');
+                    }
+                });
+            }
 
             document.addEventListener('DOMContentLoaded', async () => {
+                resolvePrincipalImportPermission();
                 await loadInitialCatalogs();
+                resolvePrincipalImportPermission();
             });
 
             // =================================================================
@@ -2106,9 +2194,14 @@
             }
 
             // =========================================================================
-            // IMPORT THỜI KHÓA BIỂU TỪ EXCEL / CSV
+            // IMPORT THỜI KHÓA BIỂU TỪ EXCEL / CSV (CHỈ HIỆU TRƯỞNG)
             // =========================================================================
             async function openImportTimetableModal() {
+                if (!canImportTimetableUser) {
+                    showAlert('Chỉ Hiệu trưởng mới có quyền Import Thời khóa biểu!', 'warning');
+                    return;
+                }
+
                 populateSelect('import-tt-year', cachedYears, 'id', (y) => `${y.name}`);
                 const currentYearId = document.getElementById('teacher-sch-filter-year')?.value
                     || document.getElementById('filter-academic-year')?.value
@@ -2123,6 +2216,15 @@
                     || document.getElementById('filter-semester')?.value;
                 if (currentSemId) {
                     document.getElementById('import-tt-semester').value = currentSemId;
+                }
+
+                // Hiển thị bảng quy đổi nhanh số tiết -> khung giờ chuẩn ngay trong popup
+                const slotRefEl = document.getElementById('import-timeslot-ref');
+                if (slotRefEl && cachedTimeSlots && cachedTimeSlots.length > 0) {
+                    const chips = cachedTimeSlots.map(s =>
+                        `<span class="badge bg-light text-dark border me-1 mb-1">Tiết ${s.periodNumber}: ${formatTime(s.startTime)}–${formatTime(s.endTime)}</span>`
+                    ).join('');
+                    slotRefEl.innerHTML = `<div class="fw-semibold text-dark mb-1"><i class="bi bi-clock me-1"></i>Khung giờ tương ứng với startPeriod / endPeriod:</div><div>${chips}</div>`;
                 }
 
                 document.getElementById('import-tt-file').value = '';
@@ -2145,8 +2247,38 @@
                 } catch (e) {}
             }
 
-            function downloadTimetableTemplate(format) {
-                window.location.href = `/api/v1/timetables/import/template?format=${encodeURIComponent(format)}`;
+            async function downloadTimetableTemplate(format) {
+                if (!canImportTimetableUser) {
+                    showAlert('Chỉ Hiệu trưởng mới có quyền tải mẫu Import Thời khóa biểu!', 'warning');
+                    return;
+                }
+                try {
+                    const token = typeof getAccessToken === 'function' ? getAccessToken() : localStorage.getItem('accessToken');
+                    const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+                    const response = await fetch(`/api/v1/timetables/import/template?format=${encodeURIComponent(format)}`, {
+                        method: 'GET',
+                        headers
+                    });
+                    if (!response.ok) {
+                        let errMsg = 'Không thể tải file mẫu thời khóa biểu.';
+                        try {
+                            const errJson = await response.json();
+                            if (errJson && errJson.message) errMsg = errJson.message;
+                        } catch (_) {}
+                        throw new Error(errMsg);
+                    }
+                    const blob = await response.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = format === 'csv' ? 'timetable_import_template.csv' : 'timetable_import_template.xlsx';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                } catch (e) {
+                    showAlert(e.message || 'Lỗi khi tải file mẫu!', 'danger');
+                }
             }
 
             async function executeTimetableImport() {

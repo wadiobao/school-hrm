@@ -169,8 +169,8 @@
                                         <i class="bi bi-list-ul me-1"></i>Chi tiết từng ngày
                                     </button>
                                 </div>
-                                <button type="button" class="btn btn-sm btn-success" onclick="exportAttendanceSummaryCsv()" title="Xuất báo cáo tổng hợp chấm công ra file CSV (Excel)">
-                                    <i class="bi bi-file-earmark-spreadsheet me-1"></i>Xuất báo cáo CSV
+                                <button type="button" class="btn btn-sm btn-success" onclick="exportAttendanceSummaryExcel()" title="Xuất báo cáo tổng hợp chấm công ra file Excel (.xlsx)">
+                                    <i class="bi bi-file-earmark-excel me-1"></i>Xuất báo cáo Excel (.xlsx)
                                 </button>
                             </div>
                         </div>
@@ -1356,7 +1356,7 @@
                 });
             }
 
-            function exportAttendanceSummaryCsv() {
+            async function exportAttendanceSummaryExcel() {
                 const rows = lastRenderedSummaryRows.length > 0 ? lastRenderedSummaryRows : buildEmployeeSummaryRows();
                 if (!rows || rows.length === 0) {
                     showAlert('Không có dữ liệu để xuất báo cáo!', 'warning');
@@ -1364,31 +1364,59 @@
                 }
                 const from = document.getElementById('record-fromDate')?.value || '';
                 const to = document.getElementById('record-toDate')?.value || '';
-                const headers = [
-                    'Mã NV', 'Họ và tên', 'Phòng ban', 'Chức vụ',
-                    'Ngày công', 'Đúng giờ', 'Đi muộn (lần)', 'Tổng phút muộn',
-                    'Về sớm (lần)', 'Tổng phút về sớm', 'Ngoài ca làm', 'Thiếu quẹt thẻ',
-                    'Tổng phút làm việc', 'Trạng thái tổng hợp'
-                ];
-                const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-                const lines = [headers.map(esc).join(',')];
-                rows.forEach(r => {
-                    lines.push([
-                        r.employeeCode, r.employeeName, r.departmentName, r.positionName,
-                        r.workDays, r.onTimeDays, r.lateDays, r.totalLateMinutes,
-                        r.earlyDays, r.totalEarlyMinutes, r.outsideDays, r.incompleteDays,
-                        r.totalWorkedMinutes, r.overallLabel
-                    ].map(esc).join(','));
-                });
-                const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `bao_cao_tong_hop_cham_cong_${from}_${to}.csv`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                URL.revokeObjectURL(url);
+                const payload = {
+                    fromDate: from,
+                    toDate: to,
+                    rows: rows.map(r => ({
+                        employeeCode: r.employeeCode || '',
+                        employeeName: r.employeeName || '',
+                        departmentName: r.departmentName || '',
+                        positionName: r.positionName || '',
+                        workDays: Number(r.workDays) || 0,
+                        onTimeDays: Number(r.onTimeDays) || 0,
+                        lateDays: Number(r.lateDays) || 0,
+                        totalLateMinutes: Number(r.totalLateMinutes) || 0,
+                        earlyDays: Number(r.earlyDays) || 0,
+                        totalEarlyMinutes: Number(r.totalEarlyMinutes) || 0,
+                        outsideDays: Number(r.outsideDays) || 0,
+                        incompleteDays: Number(r.incompleteDays) || 0,
+                        totalWorkedMinutes: Number(r.totalWorkedMinutes) || 0,
+                        overallLabel: r.overallLabel || ''
+                    }))
+                };
+
+                try {
+                    const token = typeof getAccessToken === 'function' ? getAccessToken() : localStorage.getItem('accessToken');
+                    const headers = { 'Content-Type': 'application/json' };
+                    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+                    const response = await fetch('/api/attendance-records/export-excel', {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) {
+                        let msg = 'Không thể xuất file Excel báo cáo chấm công!';
+                        try {
+                            const errJson = await response.json();
+                            if (errJson && errJson.message) msg = errJson.message;
+                        } catch (_) {}
+                        throw new Error(msg);
+                    }
+
+                    const blob = await response.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `bao_cao_tong_hop_cham_cong_${from}_${to}.xlsx`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    showAlert('Xuất báo cáo chấm công ra file Excel (.xlsx) thành công!', 'success');
+                } catch (e) {
+                    showAlert(e.message || 'Lỗi khi xuất file Excel báo cáo chấm công!', 'danger');
+                }
             }
 
             function renderAttendanceRecords() {

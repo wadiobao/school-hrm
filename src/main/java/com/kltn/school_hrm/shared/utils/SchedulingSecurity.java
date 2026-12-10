@@ -62,6 +62,26 @@ public class SchedulingSecurity {
     }
 
     /**
+     * Kiểm tra quyền Import Thời khóa biểu từ file Excel / CSV.
+     * Quy tắc nghiệp vụ: Chỉ Hiệu trưởng (PositionCode.PRINCIPAL) mới có quyền import TKB.
+     */
+    public boolean canImportTimetable() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return false;
+        }
+
+        if (auth.getPrincipal() instanceof CustomPrincipal principal) {
+            Long userId = principal.userId();
+            return employeeRepository.findByUserId(userId)
+                    .map(emp -> emp.getPosition() != null && emp.getPosition().getCode() == PositionCode.PRINCIPAL)
+                    .orElse(false);
+        }
+
+        return false;
+    }
+
+    /**
      * Kiểm tra người dùng có quyền xem thời khóa biểu của toàn trường hay không.
      * Hiệu trưởng, Phó hiệu trưởng, HR Manager / Head of HR, Super Admin có quyền xem toàn bộ.
      */

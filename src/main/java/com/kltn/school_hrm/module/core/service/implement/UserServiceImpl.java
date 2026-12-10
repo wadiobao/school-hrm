@@ -89,6 +89,12 @@ public class UserServiceImpl implements UserService {
 				.roleName(user.getRole() != null ? user.getRole().getRoleName() : "Nhân viên")
 				.employeeId(employee != null ? employee.getId() : null)
 				.employeeCode(employee != null ? employee.getEmployeeCode() : null)
+				.positionCode(employee != null && employee.getPosition() != null && employee.getPosition().getCode() != null
+						? employee.getPosition().getCode().name()
+						: null)
+				.positionName(employee != null && employee.getPosition() != null
+						? employee.getPosition().getName()
+						: null)
 				.accessToken(accessToken)
 				.build();
 	}
