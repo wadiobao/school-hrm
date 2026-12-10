@@ -2,10 +2,14 @@ package com.kltn.school_hrm.module.employee.service;
 
 import java.util.List;
 
+import org.springframework.http.MediaType;
+
 import com.kltn.school_hrm.module.employee.dto.request.ContractRequest;
 import com.kltn.school_hrm.module.employee.dto.response.ContractResponse;
 
 public interface ContractService {
+
+    record ContractImageData(byte[] bytes, MediaType mediaType) {}
 
     /** Tạo hợp đồng khởi đầu (Thử việc) */
     ContractResponse createInitialContract(ContractRequest request);
@@ -36,4 +40,10 @@ public interface ContractService {
 
     /** Xóa hợp đồng nháp/chưa kích hoạt (chặn xóa nếu hợp đồng đã có lịch sử) */
     void deleteContract(Long id);
+
+    /** Tải lên / cập nhật ảnh bản scan cho hợp đồng */
+    ContractResponse uploadContractImage(Long contractId, byte[] imageBytes, String contentType);
+
+    /** Lấy dữ liệu byte ảnh bản scan của hợp đồng */
+    ContractImageData getContractImage(Long contractId);
 }

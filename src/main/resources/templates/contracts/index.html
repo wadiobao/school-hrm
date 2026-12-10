@@ -213,6 +213,43 @@
                                     <input type="date" id="c-form-end-date" class="form-control">
                                     <small class="text-muted" id="c-form-end-date-hint">Bắt buộc đối với HĐ thử việc & xác định thời hạn</small>
                                 </div>
+
+                                <!-- Bắt buộc tải ảnh hợp đồng -->
+                                <div class="col-12">
+                                    <div class="p-3 rounded-3 border bg-light" id="c-form-image-box">
+                                        <div class="d-flex justify-content-between align-items-center mb-2">
+                                            <label class="form-label fw-bold text-dark mb-0 required" for="c-form-image-file">
+                                                <i class="bi bi-image text-primary me-1"></i>Ảnh hợp đồng (Bản scan / chụp) *
+                                            </label>
+                                            <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25">Bắt buộc</span>
+                                        </div>
+                                        <input type="file" id="c-form-image-file" class="form-control form-control-sm"
+                                               accept="image/jpeg,image/png,image/webp" required
+                                               onchange="handleContractImageSelect(this)">
+                                        <div class="form-text small">
+                                            Hỗ trợ JPG, PNG, WEBP (tối đa 10MB). Mỗi hợp đồng bắt buộc phải đính kèm ảnh bản scan hoặc ảnh chụp rõ nét.
+                                        </div>
+                                        <div id="c-form-image-preview-wrap" class="mt-3 d-none">
+                                            <div class="d-flex align-items-center gap-3 p-2 bg-white rounded border">
+                                                <img id="c-form-image-preview-img" src="" alt="Xem trước ảnh hợp đồng"
+                                                     class="rounded border" style="width: 84px; height: 84px; object-fit: cover; cursor: pointer;"
+                                                     onclick="openLocalContractImagePreview()">
+                                                <div class="flex-grow-1 min-w-0">
+                                                    <div class="fw-semibold text-truncate small" id="c-form-image-name">--</div>
+                                                    <div class="text-muted" style="font-size: 0.75rem;" id="c-form-image-size">--</div>
+                                                    <div class="mt-1 d-flex gap-2">
+                                                        <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 small" onclick="openLocalContractImagePreview()">
+                                                            <i class="bi bi-zoom-in me-1"></i>Phóng to
+                                                        </button>
+                                                        <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2 small" onclick="clearContractImageSelection()">
+                                                            <i class="bi bi-trash me-1"></i>Chọn lại
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </form>
                     </div>
@@ -396,6 +433,36 @@
                 </div>
             </div>
         </div>
+
+        <!-- MODAL 7: XEM PHÓNG TO ẢNH HỢP ĐỒNG -->
+        <div class="modal fade" id="contractImagePreviewModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold">
+                            <i class="bi bi-file-earmark-image text-primary me-2"></i>Ảnh Hợp đồng: <span id="preview-img-contract-num" class="text-primary">--</span>
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body text-center bg-dark bg-opacity-10 p-3">
+                        <img id="preview-img-full" src="" alt="Ảnh hợp đồng lao động"
+                             class="img-fluid rounded shadow-sm" style="max-height: 70vh; object-fit: contain;">
+                    </div>
+                    <div class="modal-footer justify-content-between">
+                        <div id="preview-img-replace-wrap"></div>
+                        <div class="d-flex gap-2">
+                            <a id="preview-img-open-tab" href="#" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+                                <i class="bi bi-box-arrow-up-right me-1"></i>Mở tab mới
+                            </a>
+                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Hidden file input dùng để tải/cập nhật nhanh ảnh cho hợp đồng đã tồn tại -->
+        <input type="file" id="quick-upload-contract-image-input" accept="image/jpeg,image/png,image/webp" class="d-none" onchange="handleQuickContractImageUpload(this)">
     </div>
 
     <div th:fragment="scripts">
@@ -406,6 +473,12 @@
             let positionsList = [];
             let employeeContracts = [];
             let activeContractObj = null;
+            let selectedContractImageBase64 = null;
+            let selectedContractImageFileName = null;
+            let quickUploadTargetContractId = null;
+            let contractImageCacheBust = Date.now();
+            const MAX_CONTRACT_IMAGE_BYTES = 10 * 1024 * 1024;
+            const ALLOWED_CONTRACT_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
             document.addEventListener('DOMContentLoaded', async () => {
                 // Phân quyền: Kiểm tra người dùng
@@ -688,6 +761,24 @@
                 const bonusText = (c.bonusAmount && c.bonusAmount > 0)
                     ? `<span class="text-success fw-semibold">+${formatVnd(c.bonusAmount)}</span> <span class="text-muted">(${c.bonusDescription || 'Thưởng HĐ'})</span>`
                     : '<span class="text-muted">0 ₫</span>';
+                const safeNum = (c.contractNumber || '').replace(/'/g, "\\'");
+                const imgUrl = c.contractImageUrl ? `${c.contractImageUrl}?t=${contractImageCacheBust}` : null;
+                const imageSectionHtml = imgUrl
+                    ? `<div class="mt-2 d-flex align-items-center gap-2">
+                           <img src="${imgUrl}" alt="Ảnh hợp đồng ${c.contractNumber}" class="rounded border shadow-sm"
+                                style="width: 44px; height: 44px; object-fit: cover; cursor: pointer;"
+                                onclick="openContractImageModal(${c.id}, '${safeNum}', '${c.contractImageUrl}')">
+                           <button type="button" class="btn btn-sm btn-outline-primary py-1"
+                                   onclick="openContractImageModal(${c.id}, '${safeNum}', '${c.contractImageUrl}')">
+                               <i class="bi bi-file-earmark-image me-1"></i>Xem ảnh HĐ
+                           </button>
+                       </div>`
+                    : `<div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
+                           <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle me-1"></i>Chưa có ảnh HĐ</span>
+                           ${canEdit ? `<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2" onclick="triggerQuickContractImageUpload(${c.id})">
+                               <i class="bi bi-upload me-1"></i>Tải ảnh HĐ
+                           </button>` : ''}
+                       </div>`;
 
                 container.innerHTML = `
                     <div class="p-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25">
@@ -709,8 +800,9 @@
                                 <small class="d-block mt-1">Thưởng: ${bonusText}</small>
                             </div>
                             <div class="col-md-3">
-                                <div class="text-muted small">Thời hạn hợp đồng:</div>
+                                <div class="text-muted small">Thời hạn & Ảnh hợp đồng:</div>
                                 <div class="fw-semibold text-dark mt-1">${dateText}</div>
+                                ${imageSectionHtml}
                             </div>
                         </div>
                     </div>
@@ -751,6 +843,18 @@
                         allowBonusHtml = `<div class="small">${parts.join('')}</div>`;
                     }
 
+                    const canEdit = hasRole('SUPER_ADMIN') || hasRole('HR_MANAGER');
+                    const safeNum = (c.contractNumber || '').replace(/'/g, "\\'");
+                    const imgActionBtn = c.contractImageUrl
+                        ? `<button class="btn btn-sm btn-outline-primary me-1" title="Xem ảnh hợp đồng" onclick="openContractImageModal(${c.id}, '${safeNum}', '${c.contractImageUrl}')">
+                               <i class="bi bi-image"></i> Ảnh
+                           </button>`
+                        : (canEdit
+                            ? `<button class="btn btn-sm btn-outline-warning me-1" title="Bổ sung ảnh hợp đồng" onclick="triggerQuickContractImageUpload(${c.id})">
+                                   <i class="bi bi-upload"></i> Tải ảnh
+                               </button>`
+                            : '');
+
                     return `
                         <tr class="${isCurr ? 'table-success bg-opacity-25' : ''}">
                             <td class="fw-bold">${c.contractNumber}</td>
@@ -760,8 +864,9 @@
                             <td>${allowBonusHtml}</td>
                             <td class="small">${dateText}</td>
                             <td>${statusBadge}</td>
-                            <td class="text-end pe-4">
-                                <button class="btn btn-sm btn-outline-secondary me-1" title="Lịch sử điều chỉnh lương" onclick="viewSalaryHistory(${c.id}, '${c.contractNumber}')">
+                            <td class="text-end pe-4 text-nowrap">
+                                ${imgActionBtn}
+                                <button class="btn btn-sm btn-outline-secondary me-1" title="Lịch sử điều chỉnh lương" onclick="viewSalaryHistory(${c.id}, '${safeNum}')">
                                     <i class="bi bi-graph-up"></i> Lương
                                 </button>
                                 <button class="btn btn-sm btn-outline-info" title="Xem chi tiết" onclick="viewContractDetail(${c.id})">
@@ -815,6 +920,7 @@
                 }
 
                 document.getElementById('contractForm').reset();
+                clearContractImageSelection();
                 document.getElementById('c-form-employee-id').value = targetEmpId;
                 document.getElementById('c-form-is-renew').value = isRenew ? 'true' : 'false';
                 document.getElementById('c-form-bonus-amount').value = 0;
@@ -886,6 +992,13 @@
                     return;
                 }
 
+                if (!selectedContractImageBase64) {
+                    showAlert('Bắt buộc phải tải lên ảnh hợp đồng trước khi ký mới hoặc gia hạn!', 'warning');
+                    const fileInput = document.getElementById('c-form-image-file');
+                    if (fileInput) fileInput.focus();
+                    return;
+                }
+
                 const payload = {
                     contractNumber: contractNumber,
                     employeeId: empId,
@@ -900,7 +1013,9 @@
                     bonusDescription: bonusDescription || null,
                     latePenaltyAmount: 0,
                     startDate: startDate,
-                    endDate: endDate
+                    endDate: endDate,
+                    contractImageBase64: selectedContractImageBase64,
+                    contractImageFileName: selectedContractImageFileName
                 };
 
                 try {
@@ -918,9 +1033,133 @@
                         showAlert('Tạo mới hợp đồng thành công!', 'success');
                     }
                     closeModal('contractModal');
+                    clearContractImageSelection();
+                    contractImageCacheBust = Date.now();
                     reloadCurrentEmployeeContracts();
                 } catch (e) {
                     console.error('Save contract error', e);
+                }
+            }
+
+            function handleContractImageSelect(input) {
+                const file = input && input.files && input.files[0];
+                if (!file) {
+                    clearContractImageSelection();
+                    return;
+                }
+                if (!ALLOWED_CONTRACT_IMAGE_TYPES.includes(file.type)) {
+                    showAlert('Chỉ hỗ trợ file ảnh định dạng JPG, PNG hoặc WEBP!', 'warning');
+                    clearContractImageSelection();
+                    return;
+                }
+                if (file.size > MAX_CONTRACT_IMAGE_BYTES) {
+                    showAlert('Ảnh hợp đồng vượt quá dung lượng tối đa 10MB!', 'warning');
+                    clearContractImageSelection();
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    selectedContractImageBase64 = evt.target.result;
+                    selectedContractImageFileName = file.name;
+                    document.getElementById('c-form-image-preview-img').src = selectedContractImageBase64;
+                    document.getElementById('c-form-image-name').textContent = file.name;
+                    document.getElementById('c-form-image-size').textContent = `${(file.size / 1024).toFixed(1)} KB`;
+                    document.getElementById('c-form-image-preview-wrap').classList.remove('d-none');
+                };
+                reader.onerror = () => {
+                    showAlert('Không thể đọc file ảnh đã chọn!', 'danger');
+                    clearContractImageSelection();
+                };
+                reader.readAsDataURL(file);
+            }
+
+            function clearContractImageSelection() {
+                selectedContractImageBase64 = null;
+                selectedContractImageFileName = null;
+                const fileInput = document.getElementById('c-form-image-file');
+                if (fileInput) fileInput.value = '';
+                const wrap = document.getElementById('c-form-image-preview-wrap');
+                if (wrap) wrap.classList.add('d-none');
+                const img = document.getElementById('c-form-image-preview-img');
+                if (img) img.src = '';
+            }
+
+            function openLocalContractImagePreview() {
+                if (!selectedContractImageBase64) return;
+                document.getElementById('preview-img-contract-num').textContent = selectedContractImageFileName || 'Ảnh xem trước';
+                document.getElementById('preview-img-full').src = selectedContractImageBase64;
+                const openTab = document.getElementById('preview-img-open-tab');
+                openTab.href = selectedContractImageBase64;
+                openTab.classList.add('d-none');
+                document.getElementById('preview-img-replace-wrap').innerHTML = '';
+                openModal('contractImagePreviewModal');
+            }
+
+            function openContractImageModal(contractId, contractNumber, imageUrl) {
+                const canEdit = hasRole('SUPER_ADMIN') || hasRole('HR_MANAGER');
+                const bustedUrl = `${imageUrl}?t=${contractImageCacheBust}`;
+                document.getElementById('preview-img-contract-num').textContent = contractNumber;
+                document.getElementById('preview-img-full').src = bustedUrl;
+                const openTab = document.getElementById('preview-img-open-tab');
+                openTab.href = bustedUrl;
+                openTab.classList.remove('d-none');
+                document.getElementById('preview-img-replace-wrap').innerHTML = canEdit
+                    ? `<button type="button" class="btn btn-outline-warning btn-sm" onclick="triggerQuickContractImageUpload(${contractId})">
+                           <i class="bi bi-arrow-repeat me-1"></i>Thay ảnh khác
+                       </button>`
+                    : '';
+                openModal('contractImagePreviewModal');
+            }
+
+            function triggerQuickContractImageUpload(contractId) {
+                quickUploadTargetContractId = contractId;
+                const input = document.getElementById('quick-upload-contract-image-input');
+                if (!input) return;
+                input.value = '';
+                input.click();
+            }
+
+            async function handleQuickContractImageUpload(input) {
+                const file = input && input.files && input.files[0];
+                if (!file || !quickUploadTargetContractId) return;
+
+                if (!ALLOWED_CONTRACT_IMAGE_TYPES.includes(file.type)) {
+                    showAlert('Chỉ hỗ trợ file ảnh định dạng JPG, PNG hoặc WEBP!', 'warning');
+                    input.value = '';
+                    return;
+                }
+                if (file.size > MAX_CONTRACT_IMAGE_BYTES) {
+                    showAlert('Ảnh hợp đồng vượt quá dung lượng tối đa 10MB!', 'warning');
+                    input.value = '';
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('file', file);
+
+                try {
+                    const token = getAccessToken();
+                    const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+                    const res = await fetch(`/api/v1/contracts/${quickUploadTargetContractId}/image`, {
+                        method: 'POST',
+                        headers,
+                        body: formData
+                    });
+                    const json = await res.json();
+                    if (!res.ok) {
+                        throw new Error(json.message || 'Không thể tải ảnh hợp đồng');
+                    }
+                    contractImageCacheBust = Date.now();
+                    showAlert('Cập nhật ảnh hợp đồng thành công!', 'success');
+                    closeModal('contractImagePreviewModal');
+                    closeModal('contractDetailModal');
+                    reloadCurrentEmployeeContracts();
+                } catch (e) {
+                    showAlert(e.message || 'Lỗi khi tải ảnh hợp đồng!', 'danger');
+                } finally {
+                    input.value = '';
+                    quickUploadTargetContractId = null;
                 }
             }
 
@@ -1006,6 +1245,26 @@
                             <span class="fw-semibold">${formatDate(c.createdAt)}</span>
                         </li>
                     </ul>
+                    <div class="mt-3 pt-3 border-top">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold small text-dark"><i class="bi bi-file-earmark-image text-primary me-1"></i>Ảnh Hợp đồng (Bản scan / chụp)</span>
+                            ${(hasRole('SUPER_ADMIN') || hasRole('HR_MANAGER'))
+                                ? `<button type="button" class="btn btn-sm btn-outline-warning py-0 px-2" onclick="triggerQuickContractImageUpload(${c.id})">
+                                       <i class="bi bi-upload me-1"></i>${c.contractImageUrl ? 'Thay ảnh' : 'Tải ảnh lên'}
+                                   </button>`
+                                : ''}
+                        </div>
+                        ${c.contractImageUrl
+                            ? `<div class="text-center p-2 bg-light rounded border">
+                                   <img src="${c.contractImageUrl}?t=${contractImageCacheBust}" alt="Ảnh hợp đồng ${c.contractNumber}"
+                                        class="img-fluid rounded shadow-sm" style="max-height: 260px; object-fit: contain; cursor: pointer;"
+                                        onclick="openContractImageModal(${c.id}, '${(c.contractNumber || '').replace(/'/g, "\\'")}', '${c.contractImageUrl}')">
+                                   <div class="small text-muted mt-1">Bấm vào ảnh để phóng to</div>
+                               </div>`
+                            : `<div class="alert alert-warning py-2 px-3 small mb-0">
+                                   <i class="bi bi-exclamation-triangle me-1"></i>Hợp đồng cũ này chưa có ảnh đính kèm.
+                               </div>`}
+                    </div>
                 `;
                 openModal('contractDetailModal');
             }

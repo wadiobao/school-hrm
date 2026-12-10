@@ -70,4 +70,9 @@ public class ContractRequest {
 
     @DecimalMin(value = "0.0", message = "Mức phạt đi muộn phải lớn hơn hoặc bằng 0")
     private BigDecimal latePenaltyAmount;
+
+    /** Dữ liệu ảnh hợp đồng dạng Base64 Data URL (bắt buộc khi tạo mới / gia hạn hợp đồng) */
+    private String contractImageBase64;
+
+    private String contractImageFileName;
 }

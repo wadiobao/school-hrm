@@ -1,9 +1,16 @@
 package com.kltn.school_hrm.module.employee.service.implement;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +42,10 @@ import lombok.extern.slf4j.Slf4j;
 @Transactional(rollbackFor = Exception.class)
 public class ContractServiceImpl implements ContractService {
 
+    private static final Path CONTRACT_IMAGE_DIR = Paths.get("uploads", "contracts");
+    private static final long MAX_CONTRACT_IMAGE_BYTES = 10L * 1024 * 1024;
+    private static final List<String> SUPPORTED_EXTENSIONS = List.of("jpg", "png", "webp");
+
     private final ContractRepository contractRepository;
     private final EmployeeRepository employeeRepository;
     private final PositionRepository positionRepository;
@@ -56,7 +67,12 @@ public class ContractServiceImpl implements ContractService {
         Position position = positionRepository.findById(request.getPositionId())
                 .orElseThrow(() -> new NotFoundException("Vị trí/Chức vụ không tồn tại: ID " + request.getPositionId()));
 
-        // 1. Kiểm tra trùng số hợp đồng
+        // 1. Kiểm tra bắt buộc phải có ảnh hợp đồng (fail-fast trước khi ghi DB)
+        DecodedImage decodedImage = decodeBase64ContractImage(
+                request.getContractImageBase64(),
+                request.getContractImageFileName());
+
+        // 2. Kiểm tra trùng số hợp đồng
         if (contractRepository.existsByContractNumber(request.getContractNumber())) {
             throw new BusinessException("Số hợp đồng '" + request.getContractNumber() + "' đã tồn tại trên hệ thống!");
         }
@@ -118,6 +134,11 @@ public class ContractServiceImpl implements ContractService {
 
         contract.validate();
         Contract savedContract = contractRepository.save(contract);
+
+        // Lưu ảnh hợp đồng ra đĩa và cập nhật URL tham chiếu
+        String imageUrl = saveContractImageFile(savedContract.getId(), decodedImage.bytes(), decodedImage.extension());
+        savedContract.setContractImageUrl(imageUrl);
+        savedContract = contractRepository.save(savedContract);
 
         // Lưu vết mức lương khởi điểm vào SalaryHistory
         SalaryHistory initialHistory = SalaryHistory.builder()
@@ -268,9 +289,55 @@ public class ContractServiceImpl implements ContractService {
         if (request.getLatePenaltyType() != null) contract.setLatePenaltyType(request.getLatePenaltyType());
         if (request.getLatePenaltyAmount() != null) contract.setLatePenaltyAmount(request.getLatePenaltyAmount());
         if (request.getCurrency() != null) contract.setCurrency(request.getCurrency());
+        if (request.getContractImageBase64() != null && !request.getContractImageBase64().isBlank()) {
+            DecodedImage decodedImage = decodeBase64ContractImage(
+                    request.getContractImageBase64(),
+                    request.getContractImageFileName());
+            String imageUrl = saveContractImageFile(contract.getId(), decodedImage.bytes(), decodedImage.extension());
+            contract.setContractImageUrl(imageUrl);
+        }
 
         contract.validate();
         return mapToResponse(contractRepository.save(contract));
+    }
+
+    @Override
+    public ContractResponse uploadContractImage(Long contractId, byte[] imageBytes, String contentType) {
+        Contract contract = getContract(contractId);
+        if (imageBytes == null || imageBytes.length == 0) {
+            throw new BusinessException("File ảnh hợp đồng không được để trống!");
+        }
+        if (imageBytes.length > MAX_CONTRACT_IMAGE_BYTES) {
+            throw new BusinessException("Ảnh hợp đồng vượt quá dung lượng tối đa 10MB!");
+        }
+        String extension = resolveImageExtension(contentType, null, imageBytes);
+        String imageUrl = saveContractImageFile(contract.getId(), imageBytes, extension);
+        contract.setContractImageUrl(imageUrl);
+        Contract saved = contractRepository.save(contract);
+        log.info("Đã cập nhật ảnh hợp đồng {} (ID {})", saved.getContractNumber(), saved.getId());
+        return mapToResponse(saved);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ContractImageData getContractImage(Long contractId) {
+        getContract(contractId);
+        Path baseDir = CONTRACT_IMAGE_DIR.toAbsolutePath().normalize();
+        for (String ext : SUPPORTED_EXTENSIONS) {
+            Path candidate = baseDir.resolve("contract_" + contractId + "." + ext).normalize();
+            if (!candidate.startsWith(baseDir)) {
+                throw new BusinessException("Đường dẫn ảnh hợp đồng không hợp lệ!");
+            }
+            if (Files.exists(candidate) && Files.isRegularFile(candidate)) {
+                try {
+                    byte[] bytes = Files.readAllBytes(candidate);
+                    return new ContractImageData(bytes, mediaTypeForExtension(ext));
+                } catch (IOException e) {
+                    throw new BusinessException("Không thể đọc file ảnh hợp đồng: " + e.getMessage());
+                }
+            }
+        }
+        throw new NotFoundException("Hợp đồng chưa có ảnh đính kèm: ID " + contractId);
     }
 
     @Override
@@ -288,6 +355,7 @@ public class ContractServiceImpl implements ContractService {
         }
 
         contractRepository.delete(contract);
+        deleteExistingContractImages(id);
         log.info("Đã xóa hợp đồng nháp/chưa hiệu lực ID {}", id);
     }
 
@@ -331,8 +399,120 @@ public class ContractServiceImpl implements ContractService {
                 .latePenaltyType(pType)
                 .latePenaltyTypeLabel(pType.getLabel())
                 .latePenaltyAmount(contract.getLatePenaltyAmount())
+                .contractImageUrl(contract.getContractImageUrl())
                 .createdAt(contract.getCreatedAt())
                 .updatedAt(contract.getUpdatedAt())
                 .build();
+    }
+
+    private record DecodedImage(byte[] bytes, String extension) {}
+
+    private DecodedImage decodeBase64ContractImage(String rawBase64, String fileName) {
+        if (rawBase64 == null || rawBase64.isBlank()) {
+            throw new BusinessException("Bắt buộc phải tải lên ảnh hợp đồng khi tạo mới hoặc gia hạn hợp đồng!");
+        }
+        String trimmed = rawBase64.trim();
+        String mimeType = null;
+        String base64Payload = trimmed;
+
+        if (trimmed.startsWith("data:")) {
+            int commaIdx = trimmed.indexOf(',');
+            if (commaIdx < 0) {
+                throw new BusinessException("Định dạng dữ liệu ảnh hợp đồng không hợp lệ!");
+            }
+            String header = trimmed.substring(5, commaIdx);
+            int semicolonIdx = header.indexOf(';');
+            mimeType = semicolonIdx >= 0 ? header.substring(0, semicolonIdx).trim() : header.trim();
+            base64Payload = trimmed.substring(commaIdx + 1).trim();
+        }
+
+        byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(base64Payload);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException("Dữ liệu ảnh hợp đồng (Base64) không hợp lệ!");
+        }
+
+        if (bytes.length == 0) {
+            throw new BusinessException("Ảnh hợp đồng không được để trống!");
+        }
+        if (bytes.length > MAX_CONTRACT_IMAGE_BYTES) {
+            throw new BusinessException("Ảnh hợp đồng vượt quá dung lượng tối đa 10MB!");
+        }
+
+        String extension = resolveImageExtension(mimeType, fileName, bytes);
+        return new DecodedImage(bytes, extension);
+    }
+
+    private String resolveImageExtension(String mimeType, String fileName, byte[] bytes) {
+        // Ưu tiên kiểm tra magic bytes để tránh file giả mạo phần mở rộng
+        if (bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8 && (bytes[2] & 0xFF) == 0xFF) {
+            return "jpg";
+        }
+        if (bytes.length >= 8
+                && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47
+                && bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A) {
+            return "png";
+        }
+        if (bytes.length >= 12
+                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
+            return "webp";
+        }
+
+        if (mimeType != null) {
+            String normalizedMime = mimeType.toLowerCase(Locale.ROOT);
+            if ("image/jpeg".equals(normalizedMime) || "image/jpg".equals(normalizedMime)) return "jpg";
+            if ("image/png".equals(normalizedMime)) return "png";
+            if ("image/webp".equals(normalizedMime)) return "webp";
+        }
+
+        if (fileName != null && fileName.contains(".")) {
+            String ext = fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+            if ("jpg".equals(ext) || "jpeg".equals(ext)) return "jpg";
+            if ("png".equals(ext)) return "png";
+            if ("webp".equals(ext)) return "webp";
+        }
+
+        throw new BusinessException("Ảnh hợp đồng chỉ hỗ trợ định dạng JPG, PNG hoặc WEBP!");
+    }
+
+    private String saveContractImageFile(Long contractId, byte[] imageBytes, String extension) {
+        try {
+            Path baseDir = CONTRACT_IMAGE_DIR.toAbsolutePath().normalize();
+            Files.createDirectories(baseDir);
+            deleteExistingContractImages(contractId);
+
+            Path target = baseDir.resolve("contract_" + contractId + "." + extension).normalize();
+            if (!target.startsWith(baseDir)) {
+                throw new BusinessException("Đường dẫn lưu ảnh hợp đồng không hợp lệ!");
+            }
+            Files.write(target, imageBytes);
+            return "/api/v1/contracts/" + contractId + "/image";
+        } catch (IOException e) {
+            throw new BusinessException("Lỗi khi lưu ảnh hợp đồng lên máy chủ: " + e.getMessage());
+        }
+    }
+
+    private void deleteExistingContractImages(Long contractId) {
+        Path baseDir = CONTRACT_IMAGE_DIR.toAbsolutePath().normalize();
+        for (String ext : SUPPORTED_EXTENSIONS) {
+            Path candidate = baseDir.resolve("contract_" + contractId + "." + ext).normalize();
+            if (candidate.startsWith(baseDir)) {
+                try {
+                    Files.deleteIfExists(candidate);
+                } catch (IOException e) {
+                    log.warn("Không thể xóa ảnh hợp đồng cũ {}: {}", candidate, e.getMessage());
+                }
+            }
+        }
+    }
+
+    private MediaType mediaTypeForExtension(String ext) {
+        return switch (ext) {
+            case "png" -> MediaType.IMAGE_PNG;
+            case "webp" -> MediaType.parseMediaType("image/webp");
+            default -> MediaType.IMAGE_JPEG;
+        };
     }
 }

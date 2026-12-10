@@ -40,6 +40,7 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/api/v1/users/login", "/api/v1/auth/login",
 								"/api/v1/attendance/scan-face").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/v1/employees/face-image/**",
+								"/api/v1/contracts/*/image",
 								"/api/v1/timetables/import/template").permitAll()
 						// 2. Thymeleaf HTML views & Static assets (dữ liệu thật được tải qua API có JWT)
 						.requestMatchers("/", "/login", "/employees/**", "/departments/**", "/positions/**",

@@ -54,6 +54,7 @@ ENV/
 .env.local
 *.log
 logs/
+uploads/
 
 ### OS Generated ###
 .DS_Store

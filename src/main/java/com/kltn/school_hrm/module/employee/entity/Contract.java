@@ -79,6 +79,10 @@ public class Contract extends BaseEntity {
 	@Column(name = "late_penalty_amount", precision = 15, scale = 2)
 	private BigDecimal latePenaltyAmount;
 
+	/** Đường dẫn API / file ảnh bản scan hợp đồng (bắt buộc khi tạo mới) */
+	@Column(name = "contract_image_url", length = 500)
+	private String contractImageUrl;
+
 	@Enumerated(EnumType.STRING)
 	@Column(length = 20)
 	private ContractStatus status;

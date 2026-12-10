@@ -1,8 +1,11 @@
 package com.kltn.school_hrm.module.employee.controller;
 
+import java.io.IOException;
 import java.util.List;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -13,7 +16,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.kltn.school_hrm.dto.common.ApiResponse;
 import com.kltn.school_hrm.module.employee.dto.request.ContractRequest;
@@ -25,6 +30,7 @@ import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.module.employee.service.ContractService;
 import com.kltn.school_hrm.module.employee.service.SalaryHistoryService;
 import com.kltn.school_hrm.shared.configuration.dto.CustomPrincipal;
+import com.kltn.school_hrm.shared.exception.custom.BusinessException;
 import com.kltn.school_hrm.shared.exception.custom.NotFoundException;
 
 import jakarta.validation.Valid;
@@ -163,6 +169,38 @@ public class ContractController {
             @PathVariable Long id) {
         List<SalaryHistoryResponse> history = salaryHistoryService.getHistoryByContract(id);
         return ResponseEntity.ok(ApiResponse.success(history, "Lấy lịch sử điều chỉnh lương thành công"));
+    }
+
+    /**
+     * Tải lên hoặc cập nhật ảnh bản scan/chụp của hợp đồng lao động.
+     * Chỉ SUPER_ADMIN và HR_MANAGER có quyền thực hiện.
+     */
+    @PostMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@contractSecurity.canManageContracts()")
+    public ResponseEntity<ApiResponse<ContractResponse>> uploadContractImage(
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("Vui lòng chọn file ảnh hợp đồng!");
+        }
+        try {
+            ContractResponse response = contractService.uploadContractImage(id, file.getBytes(), file.getContentType());
+            return ResponseEntity.ok(ApiResponse.success(response, "Cập nhật ảnh hợp đồng thành công"));
+        } catch (IOException e) {
+            throw new BusinessException("Không thể đọc file ảnh tải lên: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Phục vụ hiển thị ảnh bản scan/chụp của hợp đồng lao động.
+     */
+    @GetMapping("/{id}/image")
+    public ResponseEntity<byte[]> getContractImage(@PathVariable Long id) {
+        ContractService.ContractImageData imageData = contractService.getContractImage(id);
+        return ResponseEntity.ok()
+                .contentType(imageData.mediaType())
+                .cacheControl(CacheControl.noCache())
+                .body(imageData.bytes());
     }
 }
 

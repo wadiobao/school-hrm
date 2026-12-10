@@ -49,6 +49,7 @@ public class ContractResponse {
     private LatePenaltyType latePenaltyType;
     private String latePenaltyTypeLabel;
     private BigDecimal latePenaltyAmount;
+    private String contractImageUrl;
 
     // Các trường từ BaseEntity
     private LocalDateTime createdAt;
