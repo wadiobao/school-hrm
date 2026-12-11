@@ -51,8 +51,11 @@ import com.kltn.school_hrm.module.core.entity.Position;
 import com.kltn.school_hrm.module.employee.entity.Employee;
 import com.kltn.school_hrm.module.employee.repository.EmployeeRepository;
 import com.kltn.school_hrm.module.leave.entity.LeaveRequest;
+import com.kltn.school_hrm.module.leave.entity.LeaveSubstituteAssignment;
 import com.kltn.school_hrm.module.leave.repository.LeaveRequestRepository;
+import com.kltn.school_hrm.module.leave.repository.LeaveSubstituteAssignmentRepository;
 import com.kltn.school_hrm.module.leave.service.implement.TimetableLeaveConflictListener;
+import com.kltn.school_hrm.module.scheduling.dto.response.MonthlyTimetableResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.SlotAvailabilityResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableImportResultResponse;
 import com.kltn.school_hrm.module.scheduling.entity.TimeSlot;
@@ -62,6 +65,7 @@ import com.kltn.school_hrm.module.scheduling.event.TimetableChangedEvent;
 import com.kltn.school_hrm.module.scheduling.repository.TimeSlotRepository;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableEntryRepository;
 import com.kltn.school_hrm.module.scheduling.repository.TimetableRepository;
+import com.kltn.school_hrm.module.scheduling.service.implement.MonthlyTimetableService;
 import com.kltn.school_hrm.module.scheduling.service.implement.TimetableEntryServiceImpl;
 import com.kltn.school_hrm.module.scheduling.service.implement.TimetableImportServiceImpl;
 import com.kltn.school_hrm.module.scheduling.statemachine.TimetableStateMachine;
@@ -588,5 +592,134 @@ class TimetableCoreIntegrationTest {
         assertTrue(avail.getClassrooms().get(0).isAvailable());
         assertTrue(avail.getClassrooms().stream().anyMatch(c -> c.getCode().equals("P101") && !c.isAvailable() && c.getConflictReason().contains("10A2")));
         assertTrue(avail.getClassrooms().stream().anyMatch(c -> c.getCode().equals("P102") && !c.isAvailable() && !c.isEnoughCapacity()));
+    }
+
+    @Test
+    void monthlyTimetableRespectsSemesterBoundariesAndOverlaysApprovedSubstitute() {
+        SemesterRepository semRepo = mock(SemesterRepository.class);
+        SchoolClassRepository classRepo = mock(SchoolClassRepository.class);
+        EmployeeRepository empRepo = mock(EmployeeRepository.class);
+        TimetableRepository ttRepo = mock(TimetableRepository.class);
+        TimetableEntryRepository entryRepo = mock(TimetableEntryRepository.class);
+        LeaveRequestRepository leaveRepo = mock(LeaveRequestRepository.class);
+        LeaveSubstituteAssignmentRepository subRepo = mock(LeaveSubstituteAssignmentRepository.class);
+        SchedulingSecurity sec = mock(SchedulingSecurity.class);
+
+        MonthlyTimetableService monthlyService = new MonthlyTimetableService(
+                semRepo, classRepo, empRepo, ttRepo, entryRepo, leaveRepo, subRepo, sec);
+
+        // Tháng 9/2026: 01/09 là Thứ 3, 07/09 là Thứ 2, 14/09 là Thứ 2, 21/09 là Thứ 2, 28/09 là Thứ 2
+        // Học kỳ bắt đầu từ 05/09/2026 -> ngày 01..04/09 nằm ngoài học kỳ
+        Semester sem = Semester.builder()
+                .id(1L).name("HK1 (2026-2027)")
+                .startDate(LocalDate.of(2026, 9, 5))
+                .endDate(LocalDate.of(2026, 12, 31))
+                .build();
+        SchoolClass sc = SchoolClass.builder().id(10L).name("10A1").build();
+        Employee mainTeacher = Employee.builder().id(1L).employeeCode("GV01").fullName("Nguyễn Văn Chính").build();
+        Employee subTeacher = Employee.builder().id(2L).employeeCode("GV02").fullName("Trần Thị Thay").build();
+        Subject math = Subject.builder().id(5L).code("MATH").name("Toán").build();
+        TimeSlot slot1 = TimeSlot.builder().id(1L).periodNumber(1).session(TimeSlotSession.MORNING)
+                .startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(7, 45)).build();
+        Classroom room = Classroom.builder().id(20L).code("P101").name("Phòng 101").build();
+        TeachingAssignment ta = TeachingAssignment.builder()
+                .id(50L).schoolClass(sc).subject(math).subjectName("Toán").teacher(mainTeacher).build();
+        Timetable tt = Timetable.builder().id(100L).schoolClass(sc).semester(sem).version(1).status(TimetableStatus.PUBLISHED).build();
+        TimetableEntry mondaySlot1 = TimetableEntry.builder()
+                .id(500L).timetable(tt).teachingAssignment(ta).dayOfWeek(1).timeSlot(slot1).classroom(room).build();
+
+        // Đơn nghỉ phép + dạy thay cụ thể vào ngày Thứ 2 (14/09/2026) tiết 1
+        LeaveRequest approvedLeave = LeaveRequest.builder()
+                .id(80L).employee(mainTeacher)
+                .startDate(LocalDate.of(2026, 9, 14))
+                .endDate(LocalDate.of(2026, 9, 14))
+                .status(RequestStatus.APPROVED)
+                .build();
+        LeaveSubstituteAssignment periodSub = LeaveSubstituteAssignment.builder()
+                .id(90L).leaveRequest(approvedLeave)
+                .teachingDate(LocalDate.of(2026, 9, 14))
+                .dayOfWeek(1).timeSlotId(1L).periodNumber(1)
+                .teachingAssignmentId(50L).substituteTeacher(subTeacher)
+                .build();
+
+        when(sec.canViewAllTeacherSchedules()).thenReturn(true);
+        when(semRepo.findAll()).thenReturn(List.of(sem));
+        when(ttRepo.findBySemesterIdAndStatus(1L, TimetableStatus.PUBLISHED)).thenReturn(List.of(tt));
+        when(entryRepo.findEntriesBySemesterAndStatus(1L, TimetableStatus.PUBLISHED)).thenReturn(List.of(mondaySlot1));
+        when(leaveRepo.findActiveOverlappingRange(List.of(RequestStatus.APPROVED),
+                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), null)).thenReturn(List.of(approvedLeave));
+        when(subRepo.findActiveInDateRange(List.of(RequestStatus.APPROVED),
+                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), null)).thenReturn(List.of(periodSub));
+
+        MonthlyTimetableResponse res = monthlyService.getMonthlyTimetable(2026, 9, null, null, null, null, null, null);
+
+        assertEquals(30, res.getDays().size());
+        assertEquals("TEACHER", res.getMode());
+        // 01/09 nằm ngoài học kỳ
+        assertFalse(res.getDays().get(0).isInSemester());
+        assertTrue(res.getDays().get(0).getEntries().isEmpty());
+        // 07/09 (Thứ 2 bình thường) có 1 tiết của GV chính
+        var day07 = res.getDays().get(6);
+        assertTrue(day07.isInSemester());
+        assertEquals(1, day07.getEntries().size());
+        assertFalse(day07.getEntries().get(0).isOnLeave());
+        // 14/09 (Thứ 2 nghỉ phép có dạy thay): có 1 tiết của GV chính (onLeave=true) và 1 tiết dạy thay của GV thay (substituteDuty=true)
+        var day14 = res.getDays().get(13);
+        assertEquals(2, day14.getEntries().size());
+        assertTrue(day14.getEntries().stream().anyMatch(e -> e.getTeacherId().equals(1L) && e.isOnLeave()
+                && "Trần Thị Thay".equals(e.getSubstituteTeacherName())));
+        assertTrue(day14.getEntries().stream().anyMatch(e -> e.getTeacherId().equals(2L) && e.isSubstituteDuty()));
+    }
+
+    @Test
+    void monthlyTimetableClassModeMasksOtherTeachersForIndividualScope() {
+        SemesterRepository semRepo = mock(SemesterRepository.class);
+        SchoolClassRepository classRepo = mock(SchoolClassRepository.class);
+        EmployeeRepository empRepo = mock(EmployeeRepository.class);
+        TimetableRepository ttRepo = mock(TimetableRepository.class);
+        TimetableEntryRepository entryRepo = mock(TimetableEntryRepository.class);
+        LeaveRequestRepository leaveRepo = mock(LeaveRequestRepository.class);
+        LeaveSubstituteAssignmentRepository subRepo = mock(LeaveSubstituteAssignmentRepository.class);
+        SchedulingSecurity sec = mock(SchedulingSecurity.class);
+
+        MonthlyTimetableService monthlyService = new MonthlyTimetableService(
+                semRepo, classRepo, empRepo, ttRepo, entryRepo, leaveRepo, subRepo, sec);
+
+        Semester sem = Semester.builder()
+                .id(1L).name("HK1")
+                .startDate(LocalDate.of(2026, 9, 1))
+                .endDate(LocalDate.of(2026, 12, 31))
+                .build();
+        SchoolClass sc = SchoolClass.builder().id(10L).name("10A1").build();
+        Employee me = Employee.builder().id(1L).employeeCode("GV01").fullName("GV Của Tôi").build();
+        Employee other = Employee.builder().id(2L).employeeCode("GV02").fullName("GV Khác Tên Thật").build();
+        Subject subj = Subject.builder().id(5L).code("LIT").name("Ngữ văn").build();
+        TimeSlot slot1 = TimeSlot.builder().id(1L).periodNumber(1).session(TimeSlotSession.MORNING)
+                .startTime(LocalTime.of(7, 0)).endTime(LocalTime.of(7, 45)).build();
+        TeachingAssignment taOther = TeachingAssignment.builder()
+                .id(51L).schoolClass(sc).subject(subj).subjectName("Ngữ văn").teacher(other).build();
+        Timetable tt = Timetable.builder().id(100L).schoolClass(sc).semester(sem).version(1).status(TimetableStatus.PUBLISHED).build();
+        TimetableEntry tueSlot1 = TimetableEntry.builder()
+                .id(501L).timetable(tt).teachingAssignment(taOther).dayOfWeek(2).timeSlot(slot1).build();
+
+        when(sec.canViewAllTeacherSchedules()).thenReturn(false);
+        when(sec.isHeadOfDepartment()).thenReturn(false);
+        when(sec.getCurrentEmployee()).thenReturn(Optional.of(me));
+        when(ttRepo.findById(100L)).thenReturn(Optional.of(tt));
+        when(semRepo.findById(1L)).thenReturn(Optional.of(sem));
+        when(entryRepo.findByTimetableId(100L)).thenReturn(List.of(tueSlot1));
+        when(leaveRepo.findActiveOverlappingRange(List.of(RequestStatus.APPROVED),
+                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), null)).thenReturn(List.of());
+        when(subRepo.findActiveInDateRange(List.of(RequestStatus.APPROVED),
+                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30), null)).thenReturn(List.of());
+
+        MonthlyTimetableResponse res = monthlyService.getMonthlyTimetable(2026, 9, 1L, 100L, 10L, null, null, null);
+
+        assertEquals("CLASS", res.getMode());
+        assertEquals("INDIVIDUAL", res.getViewScope());
+        // 01/09/2026 là Thứ 3 (dayOfWeek = 2)
+        var day01 = res.getDays().get(0);
+        assertEquals(1, day01.getEntries().size());
+        assertEquals("Giáo viên khác", day01.getEntries().get(0).getTeacherName());
     }
 }

@@ -1,6 +1,7 @@
 package com.kltn.school_hrm.module.scheduling.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -22,13 +23,16 @@ import com.kltn.school_hrm.module.scheduling.constraint.ValidationResult;
 import com.kltn.school_hrm.module.scheduling.dto.request.AutoScheduleSettingRequest;
 import com.kltn.school_hrm.module.scheduling.dto.request.TimetableRequest;
 import com.kltn.school_hrm.module.scheduling.dto.response.AutoScheduleResultResponse;
+import com.kltn.school_hrm.module.scheduling.dto.response.MonthlyTimetableResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TeacherTimetableResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableImportResultResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableMatrixResponse;
 import com.kltn.school_hrm.module.scheduling.dto.response.TimetableResponse;
 import com.kltn.school_hrm.module.scheduling.service.TimetableImportService;
 import com.kltn.school_hrm.module.scheduling.service.TimetableService;
+import com.kltn.school_hrm.module.scheduling.service.implement.MonthlyTimetableService;
 import com.kltn.school_hrm.shared.enums.Enums.TimetableStatus;
+import com.kltn.school_hrm.shared.utils.SchedulingSecurity;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +47,24 @@ public class TimetableController {
 
     private final TimetableService timetableService;
     private final TimetableImportService timetableImportService;
+    private final MonthlyTimetableService monthlyTimetableService;
+    private final SchedulingSecurity schedulingSecurity;
+
+    /**
+     * Trả về thông tin quyền thực tế của người dùng hiện tại trong phân hệ Thời khóa biểu & Danh mục học vụ
+     * (xác thực trực tiếp từ JWT + DB, tránh lệch với dữ liệu lưu cục bộ trên trình duyệt).
+     */
+    @GetMapping("/permissions")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> getPermissions() {
+        boolean isPrincipal = schedulingSecurity.isPrincipal();
+        Map<String, Boolean> perms = Map.of(
+                "isPrincipal", isPrincipal,
+                "canImportTimetable", schedulingSecurity.canImportTimetable(),
+                "canManageSchedule", schedulingSecurity.canManageSchedule(),
+                "canManageAcademicCatalog", isPrincipal
+        );
+        return ResponseEntity.ok(ApiResponse.success(perms, "Lấy thông tin quyền quản lý TKB thành công"));
+    }
 
     /**
      * Đã vô hiệu hóa chức năng tự động phân bổ TKB theo yêu cầu nghiệp vụ mới (req.md).
@@ -131,6 +153,26 @@ public class TimetableController {
             @RequestParam(required = false) TimetableStatus status) {
         TeacherTimetableResponse response = timetableService.getTeacherTimetable(semesterId, teacherId, departmentId, status);
         return ResponseEntity.ok(ApiResponse.success(response, "Lấy thời khóa biểu theo giáo viên thành công"));
+    }
+
+    /**
+     * Lấy Thời khóa biểu hiển thị theo Lịch Tháng / Năm dương lịch (cho cả Tab 1 Giáo viên và Tab 2 Lớp học),
+     * tự động đối chiếu phạm vi học kỳ và thông tin nghỉ phép / dạy thay theo từng ngày.
+     */
+    @GetMapping("/monthly")
+    public ResponseEntity<ApiResponse<MonthlyTimetableResponse>> getMonthlyTimetable(
+            @RequestParam int year,
+            @RequestParam int month,
+            @RequestParam(required = false) Long semesterId,
+            @RequestParam(required = false) Long timetableId,
+            @RequestParam(required = false) Long schoolClassId,
+            @RequestParam(required = false) Long teacherId,
+            @RequestParam(required = false) Long departmentId,
+            @RequestParam(required = false) TimetableStatus status) {
+        MonthlyTimetableResponse response = monthlyTimetableService.getMonthlyTimetable(
+                year, month, semesterId, timetableId, schoolClassId, teacherId, departmentId, status);
+        return ResponseEntity.ok(ApiResponse.success(response,
+                String.format("Lấy thời khóa biểu tháng %02d/%d thành công", month, year)));
     }
 
     /**

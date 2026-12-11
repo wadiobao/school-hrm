@@ -102,26 +102,36 @@
                                 </div>
                                 <div class="text-muted small" id="tt-meta-info">Học kỳ: -- | Năm học: --</div>
                             </div>
-                            <!-- Nhóm nút hành động dành riêng cho Trưởng ban nhân sự & Phó hiệu trưởng -->
-                            <div class="d-flex flex-wrap gap-2" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
-                                <button class="btn btn-sm btn-warning text-dark fw-semibold" id="btn-validate" onclick="validateCurrentTimetable()">
-                                    <i class="bi bi-check2-circle me-1"></i> Kiểm tra xung đột
-                                </button>
-                                <button class="btn btn-sm btn-success" id="btn-publish" onclick="publishCurrentTimetable()">
-                                    <i class="bi bi-send-check me-1"></i> Công bố (Publish)
-                                </button>
-                                <button class="btn btn-sm btn-outline-danger" id="btn-delete-tt" onclick="deleteCurrentTimetable()" title="Xóa thời khóa biểu bản nháp">
-                                    <i class="bi bi-trash"></i>
-                                </button>
+                            <!-- Chuyển đổi chế độ xem Lưới tuần / Lịch tháng & Nút hành động -->
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Chế độ xem TKB lớp">
+                                    <button type="button" class="btn btn-outline-primary active" id="btn-class-view-week" onclick="switchClassViewMode('WEEK')">
+                                        <i class="bi bi-calendar-week me-1"></i>Lưới tuần
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" id="btn-class-view-month" onclick="switchClassViewMode('MONTH')">
+                                        <i class="bi bi-calendar3 me-1"></i>Lịch tháng / học kỳ
+                                    </button>
+                                </div>
+                                <div class="d-flex flex-wrap gap-2" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
+                                    <button class="btn btn-sm btn-warning text-dark fw-semibold" id="btn-validate" onclick="validateCurrentTimetable()">
+                                        <i class="bi bi-check2-circle me-1"></i> Kiểm tra xung đột
+                                    </button>
+                                    <button class="btn btn-sm btn-success" id="btn-publish" onclick="publishCurrentTimetable()">
+                                        <i class="bi bi-send-check me-1"></i> Công bố (Publish)
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" id="btn-delete-tt" onclick="deleteCurrentTimetable()" title="Xóa thời khóa biểu bản nháp">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Ma trận Thời khóa biểu (Grid View) -->
+                <!-- Ma trận Thời khóa biểu (Grid View & Monthly Calendar View) -->
                 <div class="card border-0 shadow-sm">
                     <div class="card-body p-0">
-                        <div class="table-responsive">
+                        <div class="table-responsive" id="class-weekly-grid-wrap">
                             <table class="table table-bordered align-middle text-center mb-0 timetable-grid-table">
                                 <thead class="table-light">
                                     <tr>
@@ -143,6 +153,28 @@
                                     </tr>
                                 </tbody>
                             </table>
+                        </div>
+                        <!-- Chế độ Lịch Tháng / Học kỳ cho Tab 2 (Lớp học) -->
+                        <div id="class-monthly-calendar-wrap" class="d-none">
+                            <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="small fw-semibold text-muted"><i class="bi bi-mortarboard me-1"></i>Học kỳ:</span>
+                                    <select id="class-month-semester-select" class="form-select form-select-sm w-auto fw-semibold" onchange="onMonthlySemesterChanged('class')"></select>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="shiftMonthlyPicker('class', -1)" title="Tháng trước trong học kỳ">
+                                        <i class="bi bi-chevron-left"></i>
+                                    </button>
+                                    <select id="class-month-select" class="form-select form-select-sm w-auto fw-semibold" onchange="loadClassMonthlyTimetable()"></select>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="shiftMonthlyPicker('class', 1)" title="Tháng sau trong học kỳ">
+                                        <i class="bi bi-chevron-right"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="jumpMonthlyPickerToToday('class')">
+                                        <i class="bi bi-calendar-event me-1"></i>Tháng này
+                                    </button>
+                                </div>
+                                <div id="class-month-summary-bar" class="d-flex flex-wrap align-items-center gap-2 small"></div>
+                            </div>
+                            <div id="class-month-notice" class="px-3 pt-2 d-none"></div>
+                            <div id="class-monthly-calendar-grid" class="p-2"></div>
                         </div>
                     </div>
                 </div>
@@ -230,6 +262,9 @@
                                 <button type="button" class="btn btn-outline-primary" id="btn-view-day-today" onclick="switchTeacherDayMode('TODAY')">
                                     <i class="bi bi-calendar-event me-1"></i>Hôm nay
                                 </button>
+                                <button type="button" class="btn btn-outline-primary" id="btn-view-day-month" onclick="switchTeacherDayMode('MONTH')">
+                                    <i class="bi bi-calendar3 me-1"></i>Lịch tháng / học kỳ
+                                </button>
                             </div>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
@@ -248,7 +283,7 @@
                         </div>
                     </div>
                     <div class="card-body p-0">
-                        <div class="table-responsive teacher-schedule-scroll-wrap">
+                        <div class="table-responsive teacher-schedule-scroll-wrap" id="teacher-weekly-scroll-wrap">
                             <table class="table table-bordered table-hover align-middle m-0 teacher-schedule-table" id="teacherScheduleTable">
                                 <thead class="table-light text-center small text-uppercase fw-bold" id="teacherScheduleTableHead">
                                     <tr>
@@ -270,6 +305,28 @@
                                     </tr>
                                 </tbody>
                             </table>
+                        </div>
+                        <!-- Chế độ Lịch Tháng / Học kỳ cho Tab 1 (Giáo viên) -->
+                        <div id="teacher-monthly-calendar-wrap" class="d-none">
+                            <div class="px-3 py-2 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="small fw-semibold text-muted"><i class="bi bi-mortarboard me-1"></i>Học kỳ:</span>
+                                    <select id="teacher-month-semester-select" class="form-select form-select-sm w-auto fw-semibold" onchange="onMonthlySemesterChanged('teacher')"></select>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="shiftMonthlyPicker('teacher', -1)" title="Tháng trước trong học kỳ">
+                                        <i class="bi bi-chevron-left"></i>
+                                    </button>
+                                    <select id="teacher-month-select" class="form-select form-select-sm w-auto fw-semibold" onchange="loadTeacherMonthlyTimetable()"></select>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="shiftMonthlyPicker('teacher', 1)" title="Tháng sau trong học kỳ">
+                                        <i class="bi bi-chevron-right"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="jumpMonthlyPickerToToday('teacher')">
+                                        <i class="bi bi-calendar-event me-1"></i>Tháng này
+                                    </button>
+                                </div>
+                                <div id="teacher-month-summary-bar" class="d-flex flex-wrap align-items-center gap-2 small"></div>
+                            </div>
+                            <div id="teacher-month-notice" class="px-3 pt-2 d-none"></div>
+                            <div id="teacher-monthly-calendar-grid" class="p-2"></div>
                         </div>
                     </div>
                 </div>
@@ -953,6 +1010,27 @@
             </div>
         </div>
 
+        <!-- Modal Chi tiết Lịch giảng dạy theo Ngày cụ thể (Lịch Tháng / Năm) -->
+        <div class="modal fade" id="modalMonthlyDayDetail" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                <div class="modal-content border-0 shadow-lg">
+                    <div class="modal-header bg-primary text-white">
+                        <div>
+                            <h5 class="modal-title fw-bold mb-0" id="monthly-day-detail-title">
+                                <i class="bi bi-calendar-date me-2"></i>Chi tiết lịch giảng dạy
+                            </h5>
+                            <div class="small opacity-75" id="monthly-day-detail-subtitle"></div>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body p-3" id="monthly-day-detail-body"></div>
+                    <div class="modal-footer bg-light py-2">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div> <!-- /th:fragment="content" -->
 
     <!-- ================================================================= -->
@@ -1047,6 +1125,99 @@
                 border-left-color: #ffc107 !important;
                 background-color: #fffdf5 !important;
             }
+            /* Lịch Tháng / Năm (Calendar Month Grid) */
+            .monthly-cal-table {
+                width: 100%;
+                min-width: 820px;
+                table-layout: fixed;
+                border-collapse: collapse;
+            }
+            .monthly-cal-table th {
+                background: #f8fafc;
+                font-size: 0.78rem;
+                text-transform: uppercase;
+                letter-spacing: 0.02em;
+                padding: 8px 6px;
+                text-align: center;
+                color: #334155;
+            }
+            .monthly-cal-cell {
+                height: 122px;
+                vertical-align: top;
+                padding: 6px !important;
+                background: #ffffff;
+                cursor: pointer;
+                transition: background-color 0.15s ease, box-shadow 0.15s ease;
+            }
+            .monthly-cal-cell:hover {
+                background-color: #f8fbff;
+                box-shadow: inset 0 0 0 1px #93c5fd;
+            }
+            .monthly-cal-cell.is-empty-pad {
+                background: #f8fafc;
+                cursor: default;
+            }
+            .monthly-cal-cell.is-empty-pad:hover {
+                background: #f8fafc;
+                box-shadow: none;
+            }
+            .monthly-cal-cell.is-outside-sem {
+                background: #f8fafc;
+                color: #94a3b8;
+            }
+            .monthly-cal-cell.is-sunday {
+                background: #fff5f5;
+            }
+            .monthly-cal-cell.is-today {
+                background: #eff6ff;
+                box-shadow: inset 0 3px 0 0 #0d6efd;
+            }
+            .monthly-day-num {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-width: 24px;
+                height: 24px;
+                border-radius: 50%;
+                font-size: 0.82rem;
+                font-weight: 700;
+            }
+            .monthly-cal-cell.is-today .monthly-day-num {
+                background: #0d6efd;
+                color: #ffffff;
+            }
+            .monthly-period-pill {
+                display: block;
+                font-size: 0.71rem;
+                line-height: 1.25;
+                padding: 3px 5px;
+                margin-bottom: 3px;
+                border-radius: 5px;
+                background: #f1f5f9;
+                border-left: 3px solid #0d6efd;
+                color: #1e293b;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                text-align: left;
+            }
+            .monthly-period-pill.pill-sub {
+                background: #fffbeb;
+                border-left-color: #f59e0b;
+                color: #78350f;
+            }
+            .monthly-period-pill.pill-leave {
+                background: #fef2f2;
+                border-left-color: #ef4444;
+                color: #991b1b;
+            }
+            .monthly-more-badge {
+                font-size: 0.7rem;
+                font-weight: 600;
+                color: #0d6efd;
+                display: inline-block;
+                margin-top: 1px;
+            }
         </style>
 
         <script>
@@ -1055,6 +1226,7 @@
             let currentMatrixData = null;
             let cachedYears = [];
             let cachedSemesters = [];
+            let cachedAllSemesters = [];
             let cachedClasses = [];
             let cachedTeachers = [];
             let cachedClassrooms = [];
@@ -1062,39 +1234,107 @@
             let cachedClassAssignments = [];
             let canImportTimetableUser = false;
 
-            function resolvePrincipalImportPermission() {
-                const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
-                if (!user) {
-                    canImportTimetableUser = false;
-                } else if (user.positionCode) {
-                    canImportTimetableUser = user.positionCode === 'PRINCIPAL';
-                } else {
-                    // Fallback cho phiên đăng nhập cũ chưa lưu positionCode trong localStorage
-                    const empMatch = (cachedTeachers || []).find(t => t.id === user.employeeId);
-                    if (empMatch && empMatch.positionCode) {
-                        canImportTimetableUser = empMatch.positionCode === 'PRINCIPAL';
-                    } else if (empMatch && empMatch.position && empMatch.position.code) {
-                        canImportTimetableUser = empMatch.position.code === 'PRINCIPAL';
-                    } else if (empMatch && empMatch.positionName) {
-                        canImportTimetableUser = empMatch.positionName.trim().toLowerCase() === 'hiệu trưởng';
-                    } else {
-                        canImportTimetableUser = user.roleCode === 'BOARD_OF_DIRECTORS' && user.username === 'principal';
-                    }
-                }
-
+            function applyPrincipalUiVisibility(isPrincipal) {
+                canImportTimetableUser = Boolean(isPrincipal);
                 document.querySelectorAll('.principal-only-import-btn').forEach(btn => {
                     if (canImportTimetableUser) {
                         btn.classList.remove('d-none');
+                        btn.style.removeProperty('display');
                     } else {
                         btn.classList.add('d-none');
                     }
                 });
+                document.querySelectorAll('.principal-only-nav-item').forEach(el => {
+                    if (canImportTimetableUser) {
+                        el.classList.remove('d-none');
+                        el.style.removeProperty('display');
+                    } else {
+                        el.classList.add('d-none');
+                    }
+                });
+            }
+
+            function resolvePrincipalImportPermission() {
+                const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+                let detected = false;
+                if (user) {
+                    if (user.positionCode) {
+                        detected = user.positionCode === 'PRINCIPAL';
+                    } else {
+                        // Fallback cho phiên đăng nhập cũ chưa lưu positionCode trong localStorage
+                        const empMatch = (cachedTeachers || []).find(t =>
+                            (user.employeeId != null && String(t.id) === String(user.employeeId))
+                            || (user.username && t.username && t.username.toLowerCase() === user.username.toLowerCase())
+                            || (user.email && t.email && t.email.toLowerCase() === user.email.toLowerCase())
+                        );
+                        if (empMatch && empMatch.positionCode) {
+                            detected = empMatch.positionCode === 'PRINCIPAL';
+                        } else if (empMatch && empMatch.position && empMatch.position.code) {
+                            detected = empMatch.position.code === 'PRINCIPAL';
+                        } else if (empMatch && empMatch.positionName) {
+                            const pName = empMatch.positionName.trim().toLowerCase();
+                            detected = pName.includes('hiệu trưởng') && !pName.includes('phó');
+                        } else if (user.positionName) {
+                            const pName = user.positionName.trim().toLowerCase();
+                            detected = pName.includes('hiệu trưởng') && !pName.includes('phó');
+                        } else {
+                            detected = user.roleCode === 'BOARD_OF_DIRECTORS' && (
+                                (user.username && user.username.toLowerCase() === 'principal')
+                                || (user.email && user.email.toLowerCase().startsWith('principal@'))
+                            );
+                        }
+                    }
+                }
+                applyPrincipalUiVisibility(detected);
+            }
+
+            async function syncPrincipalPermissionFromServer() {
+                try {
+                    const res = await fetchApi('/api/v1/timetables/permissions');
+                    const perms = res && res.data ? res.data : null;
+                    if (perms && typeof perms.isPrincipal === 'boolean') {
+                        applyPrincipalUiVisibility(perms.isPrincipal);
+                        if (perms.isPrincipal) {
+                            // Đồng bộ positionCode vào localStorage cho phiên đăng nhập cũ để sidebar luôn hiển thị
+                            try {
+                                const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+                                if (user && user.positionCode !== 'PRINCIPAL') {
+                                    user.positionCode = 'PRINCIPAL';
+                                    localStorage.setItem('currentUser', JSON.stringify(user));
+                                }
+                            } catch (ignore) {}
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Không thể đồng bộ quyền Hiệu trưởng từ server:', e);
+                }
+            }
+
+            function openRequestedSchedulingTabFromUrl() {
+                const params = new URLSearchParams(window.location.search);
+                const tabParam = (params.get('tab') || '').toLowerCase();
+                if (tabParam === 'catalog' && canImportTimetableUser) {
+                    const tabBtn = document.getElementById('tab-academic-catalog-btn');
+                    if (tabBtn) {
+                        bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+                        onAcademicCatalogTabOpened();
+                    }
+                } else if (tabParam === 'class') {
+                    const tabBtn = document.getElementById('tab-timetable-btn');
+                    if (tabBtn) {
+                        bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+                    }
+                }
             }
 
             document.addEventListener('DOMContentLoaded', async () => {
                 resolvePrincipalImportPermission();
+                await syncPrincipalPermissionFromServer();
                 await loadInitialCatalogs();
-                resolvePrincipalImportPermission();
+                if (!canImportTimetableUser) {
+                    resolvePrincipalImportPermission();
+                }
+                openRequestedSchedulingTabFromUrl();
             });
 
             // =================================================================
@@ -1138,6 +1378,15 @@
 
                     // Danh mục năm học cho tab TKB giáo viên
                     populateSelect('teacher-sch-filter-year', cachedYears, 'id', (y) => `${y.name}`);
+
+                    // Tải toàn bộ danh mục học kỳ phục vụ bộ lọc Lịch tháng / học kỳ
+                    try {
+                        const resAllSems = await fetchApi('/api/v1/semesters');
+                        cachedAllSemesters = resAllSems.data || [];
+                        initMonthlyPickers();
+                    } catch (err) {
+                        console.warn('Lỗi khi tải danh mục học kỳ tổng hợp:', err);
+                    }
 
                     // Tự động chọn năm học đầu tiên nếu có
                     if (cachedYears.length > 0) {
@@ -1245,6 +1494,8 @@
                     if (timetables.length === 0) {
                         currentTimetable = null;
                         currentMatrixData = null;
+                        cachedClassMonthlyData = null;
+                        switchClassViewMode('WEEK');
                         document.getElementById('timetable-header-card').style.display = 'none';
                         renderEmptyMatrix("Lớp học chưa có thời khóa biểu trong học kỳ này. Hiệu trưởng vui lòng sử dụng nút 'Import Excel/CSV' để tải lên thời khóa biểu.");
                         return;
@@ -1270,6 +1521,10 @@
 
                     renderTimetableHeader();
                     renderTimetableGrid();
+                    syncMonthlySemesterAndMonths('class', semesterId, document.getElementById('class-month-select')?.value || null);
+                    if (selectedClassViewMode === 'MONTH') {
+                        await loadClassMonthlyTimetable();
+                    }
                 } catch (e) {
                     console.error('Lỗi khi tải thời khóa biểu:', e);
                 }
@@ -1905,7 +2160,558 @@
             }
 
             let selectedTeacherScheduleStatus = '';
-            let selectedTeacherDayMode = 'WEEK'; // 'WEEK' hoặc 'TODAY'
+            let selectedTeacherDayMode = 'WEEK'; // 'WEEK', 'TODAY', hoặc 'MONTH'
+            let selectedClassViewMode = 'WEEK';  // 'WEEK' hoặc 'MONTH'
+            let cachedTeacherMonthlyData = null;
+            let cachedClassMonthlyData = null;
+
+            function getSemesterListForMonthly() {
+                return (cachedAllSemesters && cachedAllSemesters.length > 0) ? cachedAllSemesters : (cachedSemesters || []);
+            }
+
+            function findSemesterById(semesterId) {
+                if (!semesterId) return null;
+                return getSemesterListForMonthly().find(s => String(s.id) === String(semesterId)) || null;
+            }
+
+            function buildSemesterMonthOptions(semester) {
+                const options = [];
+                if (semester && semester.startDate && semester.endDate) {
+                    const startParts = String(semester.startDate).split('-').map(Number);
+                    const endParts = String(semester.endDate).split('-').map(Number);
+                    if (startParts.length === 3 && endParts.length === 3) {
+                        let y = startParts[0];
+                        let m = startParts[1];
+                        const endY = endParts[0];
+                        const endM = endParts[1];
+                        let guard = 0;
+                        while ((y < endY || (y === endY && m <= endM)) && guard < 24) {
+                            const ymVal = `${y}-${String(m).padStart(2, '0')}`;
+                            options.push({ value: ymVal, year: y, month: m, label: `Tháng ${m}/${y}` });
+                            m++;
+                            if (m > 12) { m = 1; y++; }
+                            guard++;
+                        }
+                    }
+                }
+                if (options.length === 0) {
+                    const y = new Date().getFullYear();
+                    for (let m = 1; m <= 12; m++) {
+                        options.push({ value: `${y}-${String(m).padStart(2, '0')}`, year: y, month: m, label: `Tháng ${m}/${y}` });
+                    }
+                }
+                return options;
+            }
+
+            function initMonthlyPickers() {
+                const sems = getSemesterListForMonthly();
+                ['teacher', 'class'].forEach(prefix => {
+                    const semSel = document.getElementById(`${prefix}-month-semester-select`);
+                    if (!semSel) return;
+                    if (sems.length === 0) {
+                        semSel.innerHTML = `<option value="">-- Chưa có học kỳ --</option>`;
+                        syncMonthlySemesterAndMonths(prefix, null);
+                        return;
+                    }
+                    semSel.innerHTML = sems.map(s => {
+                        const label = s.academicYearName && !String(s.name || '').includes(s.academicYearName)
+                            ? `${s.name} (${s.academicYearName})`
+                            : (s.name || `Học kỳ #${s.id}`);
+                        return `<option value="${s.id}">${escapeCalHtml(label)}</option>`;
+                    }).join('');
+                    const topSemId = prefix === 'teacher'
+                        ? document.getElementById('teacher-sch-filter-semester')?.value
+                        : document.getElementById('filter-semester')?.value;
+                    const chosenSemId = (topSemId && findSemesterById(topSemId)) ? topSemId : sems[0].id;
+                    syncMonthlySemesterAndMonths(prefix, chosenSemId);
+                });
+            }
+
+            function syncMonthlySemesterAndMonths(prefix, semesterId, preferredYm = null) {
+                const semSel = document.getElementById(`${prefix}-month-semester-select`);
+                const monthSel = document.getElementById(`${prefix}-month-select`);
+                if (!monthSel) return;
+
+                if (semSel && semesterId) {
+                    const hasOpt = Array.from(semSel.options).some(opt => String(opt.value) === String(semesterId));
+                    if (hasOpt) {
+                        semSel.value = String(semesterId);
+                    }
+                }
+
+                const activeSemId = semSel?.value || semesterId;
+                const sem = findSemesterById(activeSemId);
+                const monthOpts = buildSemesterMonthOptions(sem);
+
+                monthSel.innerHTML = monthOpts.map(o =>
+                    `<option value="${o.value}">${o.label}</option>`
+                ).join('');
+
+                const now = new Date();
+                const todayYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                if (preferredYm && monthOpts.some(o => o.value === preferredYm)) {
+                    monthSel.value = preferredYm;
+                } else if (monthOpts.some(o => o.value === todayYm)) {
+                    monthSel.value = todayYm;
+                } else if (monthOpts.length > 0) {
+                    monthSel.value = monthOpts[0].value;
+                }
+            }
+
+            function getSelectedYearMonth(prefix) {
+                const raw = document.getElementById(`${prefix}-month-select`)?.value || '';
+                const parts = raw.split('-').map(Number);
+                if (parts.length === 2 && parts[0] >= 2000 && parts[1] >= 1 && parts[1] <= 12) {
+                    return { year: parts[0], month: parts[1] };
+                }
+                const now = new Date();
+                return { year: now.getFullYear(), month: now.getMonth() + 1 };
+            }
+
+            async function onMonthlySemesterChanged(prefix) {
+                const semId = document.getElementById(`${prefix}-month-semester-select`)?.value;
+                syncMonthlySemesterAndMonths(prefix, semId);
+                if (prefix === 'teacher') {
+                    const topSem = document.getElementById('teacher-sch-filter-semester');
+                    if (topSem && semId && Array.from(topSem.options).some(o => String(o.value) === String(semId))) {
+                        topSem.value = String(semId);
+                    }
+                    await loadTeacherMonthlyTimetable();
+                } else {
+                    const topSem = document.getElementById('filter-semester');
+                    if (topSem && semId && Array.from(topSem.options).some(o => String(o.value) === String(semId))) {
+                        topSem.value = String(semId);
+                        await loadTimetableForSelectedClass();
+                    } else {
+                        await loadClassMonthlyTimetable(true);
+                    }
+                }
+            }
+
+            function shiftMonthlyPicker(prefix, deltaMonths) {
+                const monthSel = document.getElementById(`${prefix}-month-select`);
+                if (!monthSel || monthSel.options.length === 0) return;
+                const nextIdx = Math.max(0, Math.min(monthSel.options.length - 1, monthSel.selectedIndex + deltaMonths));
+                if (nextIdx === monthSel.selectedIndex) return;
+                monthSel.selectedIndex = nextIdx;
+                if (prefix === 'teacher') {
+                    loadTeacherMonthlyTimetable();
+                } else {
+                    loadClassMonthlyTimetable();
+                }
+            }
+
+            function jumpMonthlyPickerToToday(prefix) {
+                const now = new Date();
+                const todayYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                const todayIso = typeof getLocalDateIso === 'function' ? getLocalDateIso(now) : `${todayYm}-${String(now.getDate()).padStart(2, '0')}`;
+                const monthSel = document.getElementById(`${prefix}-month-select`);
+                if (monthSel && Array.from(monthSel.options).some(o => o.value === todayYm)) {
+                    monthSel.value = todayYm;
+                    if (prefix === 'teacher') loadTeacherMonthlyTimetable();
+                    else loadClassMonthlyTimetable();
+                    return;
+                }
+                // Nếu tháng hiện tại nằm ở học kỳ khác, tự động chuyển tới học kỳ chứa hôm nay
+                const matchingSem = getSemesterListForMonthly().find(s =>
+                    s.startDate && s.endDate && todayIso >= String(s.startDate) && todayIso <= String(s.endDate)
+                );
+                if (matchingSem) {
+                    syncMonthlySemesterAndMonths(prefix, matchingSem.id, todayYm);
+                    onMonthlySemesterChanged(prefix);
+                } else {
+                    showAlert(`Tháng hiện tại (${now.getMonth() + 1}/${now.getFullYear()}) không nằm trong thời gian của học kỳ đang chọn.`, 'info');
+                }
+            }
+
+            function jumpMonthlyPickerToDate(prefix, year, month) {
+                const ym = `${year}-${String(month).padStart(2, '0')}`;
+                const monthSel = document.getElementById(`${prefix}-month-select`);
+                if (monthSel) {
+                    if (!Array.from(monthSel.options).some(o => o.value === ym)) {
+                        const opt = document.createElement('option');
+                        opt.value = ym;
+                        opt.textContent = `Tháng ${month}/${year}`;
+                        monthSel.appendChild(opt);
+                    }
+                    monthSel.value = ym;
+                }
+                if (prefix === 'teacher') {
+                    loadTeacherMonthlyTimetable();
+                } else {
+                    loadClassMonthlyTimetable();
+                }
+            }
+
+            function escapeCalHtml(str) {
+                return (str || '').toString()
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function formatIsoDateVn(isoDate) {
+                if (!isoDate) return '';
+                const parts = String(isoDate).split('-');
+                if (parts.length !== 3) return isoDate;
+                return `${parts[2]}/${parts[1]}/${parts[0]}`;
+            }
+
+            function switchClassViewMode(mode) {
+                selectedClassViewMode = mode === 'MONTH' ? 'MONTH' : 'WEEK';
+                const btnWeek = document.getElementById('btn-class-view-week');
+                const btnMonth = document.getElementById('btn-class-view-month');
+                const weeklyWrap = document.getElementById('class-weekly-grid-wrap');
+                const monthlyWrap = document.getElementById('class-monthly-calendar-wrap');
+
+                if (btnWeek) btnWeek.classList.toggle('active', selectedClassViewMode === 'WEEK');
+                if (btnMonth) btnMonth.classList.toggle('active', selectedClassViewMode === 'MONTH');
+                if (weeklyWrap) weeklyWrap.classList.toggle('d-none', selectedClassViewMode === 'MONTH');
+                if (monthlyWrap) monthlyWrap.classList.toggle('d-none', selectedClassViewMode !== 'MONTH');
+
+                if (selectedClassViewMode === 'MONTH') {
+                    loadClassMonthlyTimetable();
+                }
+            }
+
+            async function loadClassMonthlyTimetable(ignoreCurrentTimetableId = false) {
+                const gridEl = document.getElementById('class-monthly-calendar-grid');
+                const summaryEl = document.getElementById('class-month-summary-bar');
+                const noticeEl = document.getElementById('class-month-notice');
+                const { year, month } = getSelectedYearMonth('class');
+                const classId = document.getElementById('filter-class')?.value;
+                const semId = document.getElementById('class-month-semester-select')?.value || document.getElementById('filter-semester')?.value;
+
+                if (!classId) {
+                    if (gridEl) gridEl.innerHTML = `<div class="text-center py-5 text-muted">Vui lòng chọn Lớp học để xem lịch theo tháng/học kỳ.</div>`;
+                    if (summaryEl) summaryEl.innerHTML = '';
+                    if (noticeEl) noticeEl.classList.add('d-none');
+                    return;
+                }
+
+                if (gridEl) {
+                    gridEl.innerHTML = `<div class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Đang tải lịch lớp tháng ${month}/${year}...</div>`;
+                }
+
+                try {
+                    let url = `/api/v1/timetables/monthly?year=${year}&month=${month}&schoolClassId=${classId}`;
+                    const sameSemAsCurrent = currentTimetable && currentTimetable.id
+                        && (!semId || String(currentTimetable.semesterId) === String(semId));
+                    if (!ignoreCurrentTimetableId && sameSemAsCurrent) {
+                        url += `&timetableId=${currentTimetable.id}`;
+                    } else if (semId) {
+                        url += `&semesterId=${semId}`;
+                    }
+                    const res = await fetchApi(url);
+                    cachedClassMonthlyData = res.data;
+                    renderMonthlyCalendarView('class', res.data);
+                } catch (e) {
+                    if (gridEl) {
+                        gridEl.innerHTML = `<div class="text-center py-4 text-danger"><i class="bi bi-exclamation-triangle me-2"></i>${escapeCalHtml(e.message || 'Không thể tải lịch tháng của lớp')}</div>`;
+                    }
+                }
+            }
+
+            async function loadTeacherMonthlyTimetable() {
+                const gridEl = document.getElementById('teacher-monthly-calendar-grid');
+                const summaryEl = document.getElementById('teacher-month-summary-bar');
+                const { year, month } = getSelectedYearMonth('teacher');
+                const semId = document.getElementById('teacher-month-semester-select')?.value || document.getElementById('teacher-sch-filter-semester')?.value;
+                const teacherId = document.getElementById('teacher-sch-filter-teacher')?.value;
+                const deptId = document.getElementById('teacher-sch-filter-dept')?.value;
+
+                if (gridEl) {
+                    gridEl.innerHTML = `<div class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Đang tải lịch giảng dạy tháng ${month}/${year}...</div>`;
+                }
+
+                try {
+                    let url = `/api/v1/timetables/monthly?year=${year}&month=${month}`;
+                    if (semId) {
+                        url += `&semesterId=${semId}`;
+                    }
+                    if (teacherId) {
+                        url += `&teacherId=${teacherId}`;
+                    }
+                    if (deptId) {
+                        url += `&departmentId=${deptId}`;
+                    }
+                    if (selectedTeacherScheduleStatus) {
+                        url += `&status=${selectedTeacherScheduleStatus}`;
+                    }
+                    const res = await fetchApi(url);
+                    cachedTeacherMonthlyData = res.data;
+                    renderMonthlyCalendarView('teacher', res.data);
+                } catch (e) {
+                    if (summaryEl) summaryEl.innerHTML = '';
+                    if (gridEl) {
+                        gridEl.innerHTML = `<div class="text-center py-4 text-danger"><i class="bi bi-exclamation-triangle me-2"></i>${escapeCalHtml(e.message || 'Không thể tải lịch tháng')}</div>`;
+                    }
+                }
+            }
+
+            function renderMonthlyCalendarView(prefix, data) {
+                const gridEl = document.getElementById(`${prefix}-monthly-calendar-grid`);
+                const summaryEl = document.getElementById(`${prefix}-month-summary-bar`);
+                const noticeEl = document.getElementById(`${prefix}-month-notice`);
+                if (!gridEl || !data) return;
+
+                const isTeacherMode = prefix === 'teacher';
+                const keywordRaw = isTeacherMode ? (document.getElementById('teacher-sch-filter-keyword')?.value || '').trim() : '';
+                const keywordNorm = normalizeKeywordText(keywordRaw);
+
+                const days = data.days || [];
+                let filteredTeachingDays = 0;
+                let filteredTotalPeriods = 0;
+                let filteredLeaveAffected = 0;
+                let anyInSemester = false;
+
+                const filteredDays = days.map(d => {
+                    if (d.inSemester) anyInSemester = true;
+                    const filteredEntries = (d.entries || []).filter(item => {
+                        if (!keywordNorm) return true;
+                        return normalizeKeywordText(item.teacherName).includes(keywordNorm)
+                            || normalizeKeywordText(item.substituteTeacherName).includes(keywordNorm);
+                    });
+                    if (filteredEntries.length > 0) {
+                        filteredTeachingDays++;
+                        filteredTotalPeriods += filteredEntries.length;
+                        filteredEntries.forEach(item => {
+                            if (item.onLeave || item.substituteDuty || item.substituteTeacherName) {
+                                filteredLeaveAffected++;
+                            }
+                        });
+                    }
+                    return { ...d, filteredEntries };
+                });
+
+                // Thanh thống kê nhanh
+                if (summaryEl) {
+                    const semLabel = (data.semesterNames && data.semesterNames.length > 0)
+                        ? data.semesterNames.join(', ')
+                        : 'Chưa khớp học kỳ';
+                    summaryEl.innerHTML = `
+                        <span class="badge bg-light text-dark border"><i class="bi bi-bookmark-check me-1 text-primary"></i>${escapeCalHtml(semLabel)}</span>
+                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${filteredTeachingDays} ngày có lịch</span>
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">${filteredTotalPeriods} tiết / tháng</span>
+                        ${filteredLeaveAffected > 0 ? `<span class="badge bg-warning bg-opacity-25 text-dark border border-warning">${filteredLeaveAffected} tiết nghỉ/dạy thay</span>` : ''}
+                    `;
+                }
+
+                // Cảnh báo nếu tháng chọn nằm ngoài phạm vi học kỳ
+                if (noticeEl) {
+                    if (!anyInSemester) {
+                        let jumpBtn = '';
+                        if (data.semesterStartDate) {
+                            const parts = String(data.semesterStartDate).split('-');
+                            if (parts.length === 3) {
+                                jumpBtn = ` <button type="button" class="btn btn-sm btn-outline-warning text-dark fw-semibold ms-2" onclick="jumpMonthlyPickerToDate('${prefix}', ${Number(parts[0])}, ${Number(parts[1])})">
+                                    <i class="bi bi-box-arrow-in-right me-1"></i>Tới tháng ${Number(parts[1])}/${parts[0]}
+                                </button>`;
+                            }
+                        }
+                        const rangeText = (data.semesterStartDate && data.semesterEndDate)
+                            ? ` (Phạm vi học kỳ: <strong>${formatIsoDateVn(data.semesterStartDate)} – ${formatIsoDateVn(data.semesterEndDate)}</strong>)`
+                            : '';
+                        noticeEl.className = 'px-3 pt-2';
+                        noticeEl.innerHTML = `
+                            <div class="alert alert-warning border-0 py-2 px-3 mb-1 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div><i class="bi bi-info-circle-fill me-1"></i>Tháng <strong>${data.month}/${data.year}</strong> không nằm trong thời gian giảng dạy của học kỳ${rangeText}.</div>
+                                <div>${jumpBtn}</div>
+                            </div>
+                        `;
+                    } else {
+                        noticeEl.className = 'px-3 pt-2 d-none';
+                        noticeEl.innerHTML = '';
+                    }
+                }
+
+                // Dựng lưới lịch 7 cột (Thứ 2 -> Chủ nhật)
+                const firstDayOfWeek = filteredDays.length > 0 ? filteredDays[0].dayOfWeek : 1; // 1=Mon..7=Sun
+                const leadingPads = firstDayOfWeek - 1;
+                const cells = [];
+                for (let i = 0; i < leadingPads; i++) {
+                    cells.push(null);
+                }
+                filteredDays.forEach(d => cells.push(d));
+                while (cells.length % 7 !== 0) {
+                    cells.push(null);
+                }
+
+                let rowsHtml = '';
+                for (let r = 0; r < cells.length; r += 7) {
+                    rowsHtml += '<tr>';
+                    for (let c = 0; c < 7; c++) {
+                        const cell = cells[r + c];
+                        if (!cell) {
+                            rowsHtml += `<td class="monthly-cal-cell is-empty-pad"></td>`;
+                            continue;
+                        }
+                        const classes = ['monthly-cal-cell'];
+                        if (cell.today) classes.push('is-today');
+                        if (cell.sunday) classes.push('is-sunday');
+                        if (!cell.inSemester) classes.push('is-outside-sem');
+
+                        const entries = cell.filteredEntries || [];
+                        const maxPreview = 3;
+                        const previewItems = entries.slice(0, maxPreview);
+                        const remainCount = entries.length - previewItems.length;
+
+                        let pillsHtml = '';
+                        if (!cell.inSemester) {
+                            pillsHtml = `<div class="small text-muted opacity-75 mt-2" style="font-size: 0.68rem;">Ngoài học kỳ</div>`;
+                        } else if (cell.sunday) {
+                            pillsHtml = `<div class="small text-danger opacity-50 mt-2" style="font-size: 0.68rem;">Chủ nhật</div>`;
+                        } else if (entries.length === 0) {
+                            pillsHtml = `<div class="small text-muted opacity-50 mt-2" style="font-size: 0.68rem;">Không có tiết</div>`;
+                        } else {
+                            pillsHtml = previewItems.map(it => {
+                                const pillCls = it.onLeave
+                                    ? 'monthly-period-pill pill-leave'
+                                    : ((it.substituteDuty || it.substituteTeacherName) ? 'monthly-period-pill pill-sub' : 'monthly-period-pill');
+                                const label = isTeacherMode
+                                    ? `T${it.periodNumber || '?'} • ${it.schoolClassName || ''} • ${it.subjectName || ''} (${it.teacherName || ''})`
+                                    : `T${it.periodNumber || '?'} • ${it.subjectName || ''} (${it.substituteTeacherName ? 'Thay: ' + it.substituteTeacherName : (it.teacherName || '')})`;
+                                const titleTip = `${label}${it.timeSlotRange ? ' | ' + it.timeSlotRange : ''}${it.leaveNote ? ' | ' + it.leaveNote : ''}`;
+                                return `<span class="${pillCls}" title="${escapeCalHtml(titleTip)}">${escapeCalHtml(label)}</span>`;
+                            }).join('');
+                            if (remainCount > 0) {
+                                pillsHtml += `<span class="monthly-more-badge">+${remainCount} tiết nữa...</span>`;
+                            }
+                        }
+
+                        const countBadge = entries.length > 0
+                            ? `<span class="badge bg-primary bg-opacity-10 text-primary" style="font-size: 0.67rem;">${entries.length} tiết</span>`
+                            : '';
+
+                        rowsHtml += `
+                            <td class="${classes.join(' ')}" onclick="openMonthlyDayDetail('${prefix}', '${cell.date}')">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="monthly-day-num">${cell.dayOfMonth}</span>
+                                    ${cell.today ? '<span class="badge bg-primary" style="font-size: 0.62rem;">Hôm nay</span>' : countBadge}
+                                </div>
+                                ${pillsHtml}
+                            </td>
+                        `;
+                    }
+                    rowsHtml += '</tr>';
+                }
+
+                gridEl.innerHTML = `
+                    <div class="table-responsive">
+                        <table class="table table-bordered mb-0 monthly-cal-table">
+                            <thead>
+                                <tr>
+                                    <th>Thứ 2</th>
+                                    <th>Thứ 3</th>
+                                    <th>Thứ 4</th>
+                                    <th>Thứ 5</th>
+                                    <th>Thứ 6</th>
+                                    <th>Thứ 7</th>
+                                    <th class="text-danger">Chủ nhật</th>
+                                </tr>
+                            </thead>
+                            <tbody>${rowsHtml}</tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex flex-wrap gap-3 px-2 pt-2 pb-1 small text-muted">
+                        <span><span class="d-inline-block rounded me-1" style="width:10px;height:10px;background:#0d6efd;"></span>Tiết giảng dạy thường</span>
+                        <span><span class="d-inline-block rounded me-1" style="width:10px;height:10px;background:#f59e0b;"></span>Có giáo viên dạy thay</span>
+                        <span><span class="d-inline-block rounded me-1" style="width:10px;height:10px;background:#ef4444;"></span>GV chính nghỉ phép</span>
+                        <span class="ms-auto"><i class="bi bi-hand-index-thumb me-1"></i>Bấm vào một ngày bất kỳ để xem chi tiết toàn bộ tiết học</span>
+                    </div>
+                `;
+            }
+
+            function openMonthlyDayDetail(prefix, isoDate) {
+                const data = prefix === 'teacher' ? cachedTeacherMonthlyData : cachedClassMonthlyData;
+                if (!data || !data.days) return;
+                const dayObj = data.days.find(d => d.date === isoDate);
+                if (!dayObj) return;
+
+                const isTeacherMode = prefix === 'teacher';
+                const keywordRaw = isTeacherMode ? (document.getElementById('teacher-sch-filter-keyword')?.value || '').trim() : '';
+                const keywordNorm = normalizeKeywordText(keywordRaw);
+                const entries = (dayObj.entries || []).filter(item => {
+                    if (!keywordNorm) return true;
+                    return normalizeKeywordText(item.teacherName).includes(keywordNorm)
+                        || normalizeKeywordText(item.substituteTeacherName).includes(keywordNorm);
+                });
+
+                const dayNames = { 1: 'Thứ 2', 2: 'Thứ 3', 3: 'Thứ 4', 4: 'Thứ 5', 5: 'Thứ 6', 6: 'Thứ 7', 7: 'Chủ nhật' };
+                const titleEl = document.getElementById('monthly-day-detail-title');
+                const subEl = document.getElementById('monthly-day-detail-subtitle');
+                const bodyEl = document.getElementById('monthly-day-detail-body');
+
+                if (titleEl) {
+                    titleEl.innerHTML = `<i class="bi bi-calendar-date me-2"></i>${dayNames[dayObj.dayOfWeek] || ''}, ngày ${formatIsoDateVn(dayObj.date)}`;
+                }
+                if (subEl) {
+                    const scopeDesc = isTeacherMode
+                        ? 'Lịch giảng dạy theo Giáo viên'
+                        : `Lớp ${data.schoolClassName || ''}`;
+                    subEl.textContent = `${scopeDesc} • ${dayObj.semesterName || 'Ngoài học kỳ'} • ${entries.length} tiết`;
+                }
+
+                if (bodyEl) {
+                    if (!dayObj.inSemester) {
+                        bodyEl.innerHTML = `<div class="text-center py-4 text-muted"><i class="bi bi-calendar-x fs-2 d-block mb-2 opacity-50"></i>Ngày này nằm ngoài thời gian của học kỳ.</div>`;
+                    } else if (dayObj.sunday) {
+                        bodyEl.innerHTML = `<div class="text-center py-4 text-muted"><i class="bi bi-cup-hot fs-2 d-block mb-2 opacity-50"></i>Chủ nhật — Không có lịch giảng dạy.</div>`;
+                    } else if (entries.length === 0) {
+                        bodyEl.innerHTML = `<div class="text-center py-4 text-muted"><i class="bi bi-calendar-check fs-2 d-block mb-2 opacity-50"></i>Không có tiết học nào được xếp trong ngày này.</div>`;
+                    } else {
+                        const rows = entries.map(it => {
+                            let statusHtml = `<span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">Bình thường</span>`;
+                            if (it.substituteDuty) {
+                                statusHtml = `<span class="badge bg-warning text-dark"><i class="bi bi-arrow-repeat me-1"></i>${escapeCalHtml(it.leaveNote || 'Dạy thay')}</span>`;
+                            } else if (it.onLeave) {
+                                statusHtml = `<span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle"><i class="bi bi-exclamation-circle me-1"></i>${escapeCalHtml(it.leaveNote || 'GV nghỉ phép')}</span>`;
+                            } else if (it.substituteTeacherName) {
+                                statusHtml = `<span class="badge bg-warning bg-opacity-25 text-dark border border-warning"><i class="bi bi-arrow-repeat me-1"></i>GV thay: ${escapeCalHtml(it.substituteTeacherName)}</span>`;
+                            }
+
+                            return `
+                                <tr>
+                                    <td class="text-nowrap">
+                                        <span class="badge ${it.session === 'MORNING' ? 'bg-primary' : 'bg-info text-dark'}">Tiết ${it.periodNumber || '?'}</span>
+                                        <div class="small text-muted mt-1">${escapeCalHtml(it.timeSlotRange || '')}</div>
+                                    </td>
+                                    <td class="fw-semibold text-primary">${escapeCalHtml(it.schoolClassName || '--')}</td>
+                                    <td class="fw-semibold">${escapeCalHtml(it.subjectName || '--')}</td>
+                                    <td><span class="badge bg-light text-dark border">${escapeCalHtml(it.classroomCode || 'P.Học')}</span></td>
+                                    <td>
+                                        <div class="fw-semibold">${escapeCalHtml(it.teacherName || '--')}</div>
+                                        ${it.substituteTeacherName ? `<div class="small text-warning-emphasis"><i class="bi bi-arrow-repeat me-1"></i>Thay: ${escapeCalHtml(it.substituteTeacherName)}</div>` : ''}
+                                    </td>
+                                    <td>${statusHtml}</td>
+                                </tr>
+                            `;
+                        }).join('');
+
+                        bodyEl.innerHTML = `
+                            <div class="table-responsive">
+                                <table class="table table-hover table-sm align-middle mb-0">
+                                    <thead class="table-light small text-uppercase">
+                                        <tr>
+                                            <th>Tiết / Giờ</th>
+                                            <th>Lớp</th>
+                                            <th>Môn học</th>
+                                            <th>Phòng</th>
+                                            <th>Giáo viên</th>
+                                            <th>Trạng thái / Ghi chú</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>${rows}</tbody>
+                                </table>
+                            </div>
+                        `;
+                    }
+                }
+
+                openModal('modalMonthlyDayDetail');
+            }
 
             function getTodayIsoDayInfo() {
                 const now = new Date();
@@ -1924,12 +2730,27 @@
             }
 
             function switchTeacherDayMode(mode) {
-                selectedTeacherDayMode = mode === 'TODAY' ? 'TODAY' : 'WEEK';
+                selectedTeacherDayMode = (mode === 'TODAY' || mode === 'MONTH') ? mode : 'WEEK';
                 const btnWeek = document.getElementById('btn-view-day-week');
                 const btnToday = document.getElementById('btn-view-day-today');
+                const btnMonth = document.getElementById('btn-view-day-month');
+                const weeklyWrap = document.getElementById('teacher-weekly-scroll-wrap');
+                const monthlyWrap = document.getElementById('teacher-monthly-calendar-wrap');
+
                 if (btnWeek) btnWeek.classList.toggle('active', selectedTeacherDayMode === 'WEEK');
                 if (btnToday) btnToday.classList.toggle('active', selectedTeacherDayMode === 'TODAY');
-                if (cachedTeacherScheduleData) {
+                if (btnMonth) btnMonth.classList.toggle('active', selectedTeacherDayMode === 'MONTH');
+                if (weeklyWrap) weeklyWrap.classList.toggle('d-none', selectedTeacherDayMode === 'MONTH');
+                if (monthlyWrap) monthlyWrap.classList.toggle('d-none', selectedTeacherDayMode !== 'MONTH');
+
+                if (selectedTeacherDayMode === 'MONTH') {
+                    const topSemId = document.getElementById('teacher-sch-filter-semester')?.value;
+                    const monthSemSel = document.getElementById('teacher-month-semester-select');
+                    if (monthSemSel && (!monthSemSel.value || (topSemId && String(monthSemSel.value) !== String(topSemId)))) {
+                        syncMonthlySemesterAndMonths('teacher', topSemId || monthSemSel.value, document.getElementById('teacher-month-select')?.value || null);
+                    }
+                    loadTeacherMonthlyTimetable();
+                } else if (cachedTeacherScheduleData) {
                     renderTeacherScheduleMatrix(cachedTeacherScheduleData);
                 }
             }
@@ -1991,6 +2812,10 @@
                     const res = await fetchApi(url);
                     cachedTeacherScheduleData = res.data;
                     renderTeacherScheduleMatrix(res.data);
+                    syncMonthlySemesterAndMonths('teacher', semSelect.value, document.getElementById('teacher-month-select')?.value || null);
+                    if (selectedTeacherDayMode === 'MONTH') {
+                        await loadTeacherMonthlyTimetable();
+                    }
                 } catch (e) {
                     tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Lỗi tải dữ liệu: ${e.message || 'Không thể lấy thời khóa biểu'}</td></tr>`;
                 }
@@ -2001,6 +2826,10 @@
             }
 
             function filterTeacherScheduleByKeyword() {
+                if (selectedTeacherDayMode === 'MONTH' && cachedTeacherMonthlyData) {
+                    renderMonthlyCalendarView('teacher', cachedTeacherMonthlyData);
+                    return;
+                }
                 if (cachedTeacherScheduleData) {
                     renderTeacherScheduleMatrix(cachedTeacherScheduleData);
                 }

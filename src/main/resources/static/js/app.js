@@ -520,6 +520,25 @@ function applyRoleBasedUI(user) {
         }
     });
 
+    // 1b. Hiển thị các mục điều hướng chỉ dành cho Hiệu trưởng (PRINCIPAL)
+    const isPrincipalUser = Boolean(
+        user.positionCode === 'PRINCIPAL'
+        || (user.positionName && user.positionName.trim().toLowerCase().includes('hiệu trưởng') && !user.positionName.trim().toLowerCase().includes('phó'))
+        || (user.roleCode === 'BOARD_OF_DIRECTORS' && (
+            (user.username && user.username.toLowerCase() === 'principal')
+            || (user.email && user.email.toLowerCase().startsWith('principal@'))
+        ))
+    );
+    document.querySelectorAll('.principal-only-nav-item').forEach(el => {
+        if (isPrincipalUser) {
+            el.style.removeProperty('display');
+            el.classList.remove('d-none');
+        } else {
+            el.style.setProperty('display', 'none', 'important');
+            el.classList.add('d-none');
+        }
+    });
+
     // 2. Chặn truy cập trực tiếp nếu người dùng vào URL ngoài quyền hạn (theo ma trận permission.md)
     enforcePageAccess(currentRole);
 }
