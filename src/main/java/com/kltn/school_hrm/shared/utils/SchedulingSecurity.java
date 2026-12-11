@@ -62,10 +62,9 @@ public class SchedulingSecurity {
     }
 
     /**
-     * Kiểm tra quyền Import Thời khóa biểu từ file Excel / CSV.
-     * Quy tắc nghiệp vụ: Chỉ Hiệu trưởng (PositionCode.PRINCIPAL) mới có quyền import TKB.
+     * Kiểm tra người dùng hiện tại có đúng chức vụ Hiệu trưởng (PositionCode.PRINCIPAL) hay không.
      */
-    public boolean canImportTimetable() {
+    public boolean isPrincipal() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             return false;
@@ -79,6 +78,14 @@ public class SchedulingSecurity {
         }
 
         return false;
+    }
+
+    /**
+     * Kiểm tra quyền Import Thời khóa biểu từ file Excel / CSV.
+     * Quy tắc nghiệp vụ: Chỉ Hiệu trưởng (PositionCode.PRINCIPAL) mới có quyền import TKB.
+     */
+    public boolean canImportTimetable() {
+        return isPrincipal();
     }
 
     /**

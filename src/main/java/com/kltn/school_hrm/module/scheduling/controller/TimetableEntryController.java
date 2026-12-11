@@ -37,9 +37,9 @@ public class TimetableEntryController {
     @PostMapping
     @PreAuthorize("@schedulingSecurity.canManageSchedule()")
     public ResponseEntity<ApiResponse<TimetableEntryResponse>> create(@Valid @RequestBody TimetableEntryRequest request) {
-        TimetableEntryResponse response = entryService.create(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(response, "Thêm tiết học vào thời khóa biểu thành công"));
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(ApiResponse.error(410,
+                        "Chức năng nhập tiết học thời khóa biểu thủ công đã được tắt. Vui lòng sử dụng chức năng Import Thời khóa biểu từ file Excel / CSV."));
     }
 
     @PutMapping("/{id}")
@@ -47,8 +47,9 @@ public class TimetableEntryController {
     public ResponseEntity<ApiResponse<TimetableEntryResponse>> update(
             @PathVariable Long id,
             @Valid @RequestBody TimetableEntryRequest request) {
-        TimetableEntryResponse response = entryService.update(id, request);
-        return ResponseEntity.ok(ApiResponse.success(response, "Cập nhật tiết học thành công"));
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(ApiResponse.error(410,
+                        "Chức năng chỉnh sửa tiết học thời khóa biểu thủ công đã được tắt. Vui lòng sử dụng chức năng Import Thời khóa biểu từ file Excel / CSV."));
     }
 
     @GetMapping("/{id}")
@@ -78,8 +79,9 @@ public class TimetableEntryController {
     @DeleteMapping("/{id}")
     @PreAuthorize("@schedulingSecurity.canManageSchedule()")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
-        entryService.delete(id);
-        return ResponseEntity.ok(ApiResponse.success(null, "Xóa tiết học thành công"));
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(ApiResponse.error(410,
+                        "Chức năng xóa tiết học thời khóa biểu thủ công đã được tắt. Vui lòng sử dụng chức năng Import Thời khóa biểu từ file Excel / CSV."));
     }
 }
 

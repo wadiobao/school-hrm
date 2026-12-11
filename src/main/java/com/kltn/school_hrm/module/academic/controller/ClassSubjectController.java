@@ -34,7 +34,7 @@ public class ClassSubjectController {
     private final ClassSubjectService classSubjectService;
 
     @PostMapping
-    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
+    @PreAuthorize("@schedulingSecurity.isPrincipal()")
     public ResponseEntity<ApiResponse<ClassSubjectResponse>> create(@Valid @RequestBody ClassSubjectRequest request) {
         ClassSubjectResponse response = classSubjectService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -42,7 +42,7 @@ public class ClassSubjectController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
+    @PreAuthorize("@schedulingSecurity.isPrincipal()")
     public ResponseEntity<ApiResponse<ClassSubjectResponse>> update(
             @PathVariable Long id,
             @Valid @RequestBody ClassSubjectRequest request) {
@@ -74,7 +74,7 @@ public class ClassSubjectController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyAuthority('SUPER_ADMIN', 'HR_MANAGER', 'BOARD_OF_DIRECTORS')")
+    @PreAuthorize("@schedulingSecurity.isPrincipal()")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id) {
         classSubjectService.delete(id);
         return ResponseEntity.ok(ApiResponse.success(null, "Xóa phân phối môn học thành công"));

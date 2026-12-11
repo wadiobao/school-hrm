@@ -348,16 +348,19 @@ class TimetableCoreIntegrationTest {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                     new CustomPrincipal(101L), null,
                     List.of(new SimpleGrantedAuthority("BOARD_OF_DIRECTORS"))));
+            assertTrue(security.isPrincipal());
             assertTrue(security.canImportTimetable());
 
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                     new CustomPrincipal(102L), null,
                     List.of(new SimpleGrantedAuthority("BOARD_OF_DIRECTORS"))));
+            assertFalse(security.isPrincipal());
             assertFalse(security.canImportTimetable());
 
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                     new CustomPrincipal(103L), null,
                     List.of(new SimpleGrantedAuthority("HR_MANAGER"))));
+            assertFalse(security.isPrincipal());
             assertFalse(security.canImportTimetable());
         } finally {
             SecurityContextHolder.clearContext();

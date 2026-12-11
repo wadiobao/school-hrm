@@ -10,7 +10,7 @@
         <div class="alert alert-info border-0 shadow-sm d-flex align-items-center mb-4 py-2 px-3 bg-primary bg-opacity-10 text-primary" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
             <i class="bi bi-shield-lock-fill fs-5 me-2"></i>
             <div class="small">
-                <strong>Phân quyền quản lý:</strong> Chỉ có <strong>Trưởng ban nhân sự (HEAD_OF_HR)</strong> hoặc <strong>Ban Giám hiệu (Hiệu trưởng / Phó hiệu trưởng)</strong> mới có thẩm quyền thiết lập, chỉnh sửa và công bố thời khóa biểu. Riêng chức năng <strong>Import Thời khóa biểu từ Excel / CSV</strong> chỉ dành cho <strong>Hiệu trưởng (PRINCIPAL)</strong>.
+                <strong>Phân quyền quản lý:</strong> Chỉ có <strong>Trưởng ban nhân sự (HEAD_OF_HR)</strong> hoặc <strong>Ban Giám hiệu (Hiệu trưởng / Phó hiệu trưởng)</strong> mới có thẩm quyền thiết lập, chỉnh sửa và công bố thời khóa biểu. Riêng <strong>Import Thời khóa biểu</strong> và <strong>Thêm/Sửa/Xóa Môn học, Lớp học &amp; Chương trình học</strong> chỉ dành cho <strong>Hiệu trưởng (PRINCIPAL)</strong>.
             </div>
         </div>
 
@@ -24,6 +24,11 @@
             <li class="nav-item" role="presentation" id="tab-nav-timetable" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS,HEAD_OF_DEPARTMENT">
                 <button class="nav-link px-4 py-2 fw-semibold rounded-pill" id="tab-timetable-btn" data-bs-toggle="pill" data-bs-target="#pane-timetable" type="button" role="tab">
                     <i class="bi bi-calendar3-week me-1"></i> 2. Thời khóa biểu theo lớp
+                </button>
+            </li>
+            <li class="nav-item d-none principal-only-import-btn" role="presentation" id="tab-nav-academic-catalog">
+                <button class="nav-link px-4 py-2 fw-semibold rounded-pill" id="tab-academic-catalog-btn" data-bs-toggle="pill" data-bs-target="#pane-academic-catalog" type="button" role="tab" onclick="onAcademicCatalogTabOpened()">
+                    <i class="bi bi-journal-text me-1"></i> 3. Quản lý Môn học &amp; Lớp học
                 </button>
             </li>
         </ul>
@@ -64,7 +69,7 @@
                             <div class="col-md-3">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <label class="form-label small fw-semibold text-muted m-0">Lớp học</label>
-                                    <button class="btn btn-link btn-sm p-0 text-decoration-none fw-bold text-primary" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openCreateClassModal()" title="Thêm lớp học mới">
+                                    <button class="btn btn-link btn-sm p-0 text-decoration-none fw-bold text-primary d-none principal-only-import-btn" onclick="openCreateClassModal()" title="Chỉ Hiệu trưởng được thêm lớp học mới">
                                         <i class="bi bi-plus-circle me-1"></i>Thêm
                                     </button>
                                 </div>
@@ -75,9 +80,6 @@
                             <div class="col-12 col-lg-3 d-flex flex-wrap gap-2">
                                 <button class="btn btn-outline-primary btn-sm flex-grow-1" onclick="loadTimetableForSelectedClass()">
                                     <i class="bi bi-search me-1"></i> Xem TKB theo lớp
-                                </button>
-                                <button class="btn btn-outline-success btn-sm" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openCreateTimetableModal()" title="Tạo thời khóa biểu thủ công cho lớp này">
-                                    <i class="bi bi-plus-lg me-1"></i> Tạo TKB
                                 </button>
                                 <button class="btn btn-success btn-sm fw-semibold d-none principal-only-import-btn" onclick="openImportTimetableModal()" title="Chỉ Hiệu trưởng mới có quyền Import Thời khóa biểu từ file Excel / CSV">
                                     <i class="bi bi-file-earmark-spreadsheet me-1"></i> Import Excel/CSV
@@ -102,17 +104,11 @@
                             </div>
                             <!-- Nhóm nút hành động dành riêng cho Trưởng ban nhân sự & Phó hiệu trưởng -->
                             <div class="d-flex flex-wrap gap-2" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
-                                <button class="btn btn-sm btn-outline-primary" id="btn-add-entry" onclick="openAddEntryModal()">
-                                    <i class="bi bi-calendar-plus me-1"></i> Thêm tiết học
-                                </button>
                                 <button class="btn btn-sm btn-warning text-dark fw-semibold" id="btn-validate" onclick="validateCurrentTimetable()">
                                     <i class="bi bi-check2-circle me-1"></i> Kiểm tra xung đột
                                 </button>
                                 <button class="btn btn-sm btn-success" id="btn-publish" onclick="publishCurrentTimetable()">
                                     <i class="bi bi-send-check me-1"></i> Công bố (Publish)
-                                </button>
-                                <button class="btn btn-sm btn-outline-secondary" id="btn-clone" onclick="cloneCurrentTimetable()" title="Tạo phiên bản mới từ bản hiện tại">
-                                    <i class="bi bi-copy me-1"></i> Tạo v+1
                                 </button>
                                 <button class="btn btn-sm btn-outline-danger" id="btn-delete-tt" onclick="deleteCurrentTimetable()" title="Xóa thời khóa biểu bản nháp">
                                     <i class="bi bi-trash"></i>
@@ -240,9 +236,6 @@
                             <button class="btn btn-warning btn-sm fw-semibold text-dark d-none" id="btn-publish-semester-drafts" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="publishAllSemesterDrafts()">
                                 <i class="bi bi-send-check-fill me-1"></i> Chốt TKB dự kiến → Hiện tại
                             </button>
-                            <button class="btn btn-primary btn-sm fw-semibold" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS" onclick="openManualTimetableBuilder()" title="Mở giao diện nhập thời khóa biểu thủ công theo lớp kèm kiểm tra lịch khả dụng">
-                                <i class="bi bi-pencil-square me-1"></i> Nhập TKB thủ công
-                            </button>
                             <button class="btn btn-success btn-sm fw-semibold d-none principal-only-import-btn" onclick="openImportTimetableModal()" title="Chỉ Hiệu trưởng mới có quyền Import Thời khóa biểu từ Excel / CSV">
                                 <i class="bi bi-file-earmark-spreadsheet me-1"></i> Import TKB từ Excel / CSV
                             </button>
@@ -281,6 +274,154 @@
                     </div>
                 </div>
 
+            </div>
+
+            <!-- ================================================================= -->
+            <!-- TAB 3: QUẢN LÝ MÔN HỌC, LỚP HỌC & CHƯƠNG TRÌNH (CHỈ HIỆU TRƯỞNG)   -->
+            <!-- ================================================================= -->
+            <div class="tab-pane fade" id="pane-academic-catalog" role="tabpanel">
+                <div class="alert alert-warning border-0 shadow-sm d-flex align-items-center mb-4 py-2 px-3 small">
+                    <i class="bi bi-award-fill fs-5 me-2 text-warning-emphasis"></i>
+                    <div>
+                        <strong>Khu vực dành riêng cho Hiệu trưởng (PRINCIPAL):</strong> Thêm, sửa, xóa danh mục <strong>Môn học</strong>, <strong>Lớp học</strong> và cấu hình <strong>Chương trình môn học theo lớp/học kỳ (ClassSubject)</strong> làm căn cứ kiểm tra ràng buộc <code>BR-18</code> khi công bố Thời khóa biểu.
+                    </div>
+                </div>
+
+                <div class="row g-4 mb-4">
+                    <!-- CỘT TRÁI: QUẢN LÝ MÔN HỌC -->
+                    <div class="col-12 col-xl-5">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <h6 class="fw-bold mb-0"><i class="bi bi-book-half text-primary me-2"></i>Danh mục Môn học</h6>
+                                    <small class="text-muted" id="catalog-subject-count">0 môn học</small>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <input type="text" id="catalog-subject-search" class="form-control form-control-sm" style="width: 150px;"
+                                           placeholder="Tìm mã / tên môn..." oninput="renderCatalogSubjects()">
+                                    <button type="button" class="btn btn-primary btn-sm text-nowrap" onclick="openSubjectModal()">
+                                        <i class="bi bi-plus-lg me-1"></i>Thêm môn
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive" style="max-height: 430px; overflow-y: auto;">
+                                    <table class="table table-hover table-sm align-middle mb-0">
+                                        <thead class="table-light sticky-top">
+                                            <tr>
+                                                <th class="ps-3">Mã môn</th>
+                                                <th>Tên môn học</th>
+                                                <th class="text-center">Trạng thái</th>
+                                                <th class="text-end pe-3">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="catalog-subjects-tbody">
+                                            <tr><td colspan="4" class="text-center py-4 text-muted">Đang tải danh sách môn học...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CỘT PHẢI: QUẢN LÝ LỚP HỌC -->
+                    <div class="col-12 col-xl-7">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <h6 class="fw-bold mb-0"><i class="bi bi-building-fill text-success me-2"></i>Danh mục Lớp học</h6>
+                                    <small class="text-muted" id="catalog-class-count">0 lớp học</small>
+                                </div>
+                                <div class="d-flex flex-wrap gap-2 align-items-center">
+                                    <select id="catalog-class-year-filter" class="form-select form-select-sm" style="width: 185px;" onchange="loadCatalogClasses()">
+                                        <option value="">-- Tất cả năm học --</option>
+                                    </select>
+                                    <button type="button" class="btn btn-success btn-sm text-nowrap" onclick="openCreateClassModal()">
+                                        <i class="bi bi-plus-lg me-1"></i>Thêm lớp học
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive" style="max-height: 430px; overflow-y: auto;">
+                                    <table class="table table-hover table-sm align-middle mb-0">
+                                        <thead class="table-light sticky-top">
+                                            <tr>
+                                                <th class="ps-3">Tên lớp</th>
+                                                <th class="text-center">Khối</th>
+                                                <th>Năm học</th>
+                                                <th>GV Chủ nhiệm</th>
+                                                <th class="text-center">Sĩ số</th>
+                                                <th class="text-center">Trạng thái</th>
+                                                <th class="text-end pe-3">Thao tác</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="catalog-classes-tbody">
+                                            <tr><td colspan="7" class="text-center py-4 text-muted">Đang tải danh sách lớp học...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PHẦN 3: CẤU HÌNH CHƯƠNG TRÌNH MÔN HỌC CỦA LỚP THEO HỌC KỲ (CLASS SUBJECT - BR-18) -->
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <h6 class="fw-bold mb-0">
+                                <i class="bi bi-diagram-3-fill text-warning me-2"></i>Cấu hình Chương trình Môn học của Lớp theo Học kỳ (ClassSubject — Quy tắc BR-18)
+                            </h6>
+                            <small class="text-muted">Quy định số tiết/tuần cho từng môn học của lớp trong học kỳ để kiểm tra xung đột &amp; công bố Thời khóa biểu.</small>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-outline-info btn-sm" onclick="copyClassSubjectsFromOtherSemester()" title="Sao chép khung môn học của lớp này từ một học kỳ khác (VD: từ HK1 sang HK2)">
+                                <i class="bi bi-copy me-1"></i>Sao chép từ Học kỳ khác
+                            </button>
+                            <button type="button" class="btn btn-warning btn-sm text-dark fw-semibold" onclick="openClassSubjectModal()">
+                                <i class="bi bi-plus-circle me-1"></i>Thêm môn vào lớp
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-2 align-items-end mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1">Năm học</label>
+                                <select id="cs-filter-year" class="form-select form-select-sm" onchange="onCsYearChanged()">
+                                    <option value="">-- Chọn năm học --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1">Học kỳ</label>
+                                <select id="cs-filter-semester" class="form-select form-select-sm" onchange="loadCatalogClassSubjects()">
+                                    <option value="">-- Chọn học kỳ --</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1">Lớp học</label>
+                                <select id="cs-filter-class" class="form-select form-select-sm" onchange="loadCatalogClassSubjects()">
+                                    <option value="">-- Chọn lớp học --</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-hover table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="ps-3">Mã môn</th>
+                                        <th>Tên môn học</th>
+                                        <th class="text-center" style="width: 160px;">Số tiết chuẩn / tuần</th>
+                                        <th class="text-end pe-3" style="width: 140px;">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="catalog-cs-tbody">
+                                    <tr><td colspan="4" class="text-center py-4 text-muted">Chọn Năm học, Học kỳ và Lớp học để xem chương trình môn học.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
             </div>
 
         </div> <!-- /tab-content -->
@@ -379,16 +520,17 @@
             </div>
         </div>
 
-        <!-- Modal: Tạo Lớp học mới -->
+        <!-- Modal: Tạo / Sửa Lớp học (Chỉ Hiệu trưởng) -->
         <div class="modal fade" id="modalCreateSchoolClass" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content border-0 shadow">
                     <div class="modal-header">
-                        <h5 class="modal-title fw-bold">Tạo Lớp học Mới</h5>
+                        <h5 class="modal-title fw-bold" id="modalSchoolClassTitle">Tạo Lớp học Mới</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                     </div>
                     <div class="modal-body">
                         <form id="formCreateSchoolClass">
+                            <input type="hidden" id="class-id">
                             <div class="mb-3">
                                 <label class="form-label required small fw-semibold">Năm học *</label>
                                 <select id="class-yearId" class="form-select" required>
@@ -430,6 +572,80 @@
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
                         <button type="button" class="btn btn-primary btn-sm" onclick="submitCreateSchoolClass()">Lưu Lớp học</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Tạo / Sửa Môn học (Chỉ Hiệu trưởng) -->
+        <div class="modal fade" id="modalSubject" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="modalSubjectTitle">Thêm Môn học Mới</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="formSubject">
+                            <input type="hidden" id="subject-id">
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-5">
+                                    <label class="form-label required small fw-semibold">Mã môn học *</label>
+                                    <input type="text" id="subject-code" class="form-control" maxlength="30" placeholder="VD: MATH, BIO" required>
+                                </div>
+                                <div class="col-md-7">
+                                    <label class="form-label required small fw-semibold">Tên môn học *</label>
+                                    <input type="text" id="subject-name" class="form-control" maxlength="100" placeholder="VD: Toán học" required>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Mô tả môn học</label>
+                                <textarea id="subject-description" class="form-control" rows="2" placeholder="Mô tả nội dung môn học..."></textarea>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label required small fw-semibold">Trạng thái *</label>
+                                <select id="subject-status" class="form-select" required>
+                                    <option value="ACTIVE">Đang giảng dạy (ACTIVE)</option>
+                                    <option value="INACTIVE">Ngừng giảng dạy (INACTIVE)</option>
+                                </select>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="submitSubjectForm()">Lưu Môn học</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Cấu hình Môn học cho Lớp theo Học kỳ (ClassSubject - Chỉ Hiệu trưởng) -->
+        <div class="modal fade" id="modalClassSubject" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow">
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="modalClassSubjectTitle">Thêm Môn học vào Lớp</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <form id="formClassSubject">
+                            <input type="hidden" id="cs-id">
+                            <div class="mb-3">
+                                <label class="form-label required small fw-semibold">Môn học *</label>
+                                <select id="cs-subjectId" class="form-select" required>
+                                    <option value="">-- Chọn môn học --</option>
+                                </select>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label required small fw-semibold">Số tiết chuẩn / tuần *</label>
+                                <input type="number" id="cs-periodsPerWeek" class="form-control" min="1" max="20" value="3" required>
+                                <div class="form-text small">Số tiết/tuần sẽ dùng để kiểm tra ràng buộc BR-18 (không thừa, không thiếu tiết) khi công bố TKB.</div>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                        <button type="button" class="btn btn-warning btn-sm text-dark fw-semibold" onclick="submitClassSubjectForm()">Lưu Cấu hình</button>
                     </div>
                 </div>
             </div>
@@ -1030,7 +1246,7 @@
                         currentTimetable = null;
                         currentMatrixData = null;
                         document.getElementById('timetable-header-card').style.display = 'none';
-                        renderEmptyMatrix("Lớp học chưa có thời khóa biểu trong học kỳ này. Bạn có thể nhấn 'Tạo TKB' để thiết lập.");
+                        renderEmptyMatrix("Lớp học chưa có thời khóa biểu trong học kỳ này. Hiệu trưởng vui lòng sử dụng nút 'Import Excel/CSV' để tải lên thời khóa biểu.");
                         return;
                     }
 
@@ -1162,12 +1378,6 @@
                                 <div class="timetable-entry-card">
                                     <div class="fw-bold text-primary mb-1 d-flex justify-content-between align-items-center">
                                         <span>${entry.subjectName}</span>
-                                        ${isDraft ? `
-                                            <div class="d-inline-flex gap-1" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
-                                                <button class="btn btn-link text-secondary p-0" onclick="editEntry(${entry.id})" title="Sửa"><i class="bi bi-pencil-square"></i></button>
-                                                <button class="btn btn-link text-danger p-0" onclick="deleteEntry(${entry.id})" title="Xóa"><i class="bi bi-x-circle"></i></button>
-                                            </div>
-                                        ` : ''}
                                     </div>
                                     <div class="text-secondary small mb-1">
                                         <i class="bi bi-person-fill"></i> ${entry.teacherName}
@@ -1187,17 +1397,7 @@
                                 </div>
                             `;
                         } else {
-                            if (isDraft) {
-                                td.innerHTML = `
-                                    <div class="text-center py-2 empty-cell-btn" data-roles="SUPER_ADMIN,HR_MANAGER,BOARD_OF_DIRECTORS">
-                                        <button class="btn btn-sm btn-outline-primary border-0 rounded-circle" onclick="quickAddEntry(${day}, ${slot.id})" title="Thêm tiết học">
-                                            <i class="bi bi-plus fs-5"></i>
-                                        </button>
-                                    </div>
-                                `;
-                            } else {
-                                td.innerHTML = `<span class="text-muted opacity-25">--</span>`;
-                            }
+                            td.innerHTML = `<span class="text-muted opacity-25">--</span>`;
                         }
 
                         tr.appendChild(td);
@@ -1226,7 +1426,7 @@
             // 3. THAO TÁC STATE MACHINE & TIMETABLE (CREATE, VALIDATE, PUBLISH)
             // =================================================================
             function openCreateTimetableModal() {
-                openModal('modalCreateTimetable');
+                showAlert('Chức năng tạo thời khóa biểu thủ công đã được tắt. Vui lòng sử dụng Import Excel/CSV.', 'warning');
             }
 
             async function submitCreateTimetable() {
@@ -1360,33 +1560,7 @@
             let currentSlotAvailability = null;
 
             async function openManualTimetableBuilder() {
-                // Chuyển sang Tab 2 (Quản lý TKB theo lớp) và đồng bộ Năm học / Học kỳ từ Tab 1
-                const tabBtn = document.getElementById('tab-timetable-btn');
-                if (tabBtn) {
-                    const tab = bootstrap.Tab.getOrCreateInstance(tabBtn);
-                    tab.show();
-                }
-                const yr1 = document.getElementById('teacher-sch-filter-year')?.value;
-                const sem1 = document.getElementById('teacher-sch-filter-semester')?.value;
-                const yr2 = document.getElementById('filter-year');
-                if (yr1 && yr2 && yr2.value !== yr1) {
-                    yr2.value = yr1;
-                    if (typeof onAcademicYearChanged === 'function') {
-                        await onAcademicYearChanged();
-                    }
-                }
-                const sem2 = document.getElementById('filter-semester');
-                if (sem1 && sem2) {
-                    sem2.value = sem1;
-                }
-                const clsSel = document.getElementById('filter-class');
-                if (clsSel && !clsSel.value && clsSel.options.length > 1) {
-                    clsSel.value = clsSel.options[1].value;
-                }
-                if (clsSel && clsSel.value) {
-                    await loadTimetableForSelectedClass();
-                }
-                showAlert('Chọn lớp & phiên bản TKB dự kiến (DRAFT), sau đó nhấn "+ Thêm tiết học" hoặc bấm trực tiếp vào ô trống trên lưới để nhập thủ công kèm kiểm tra lịch khả dụng.', 'info');
+                showAlert('Chức năng nhập thời khóa biểu thủ công đã được tắt. Vui lòng sử dụng Import Excel/CSV.', 'warning');
             }
 
             function getEntryAssignMode() {
@@ -1401,32 +1575,7 @@
             }
 
             function openAddEntryModal(presetDay, presetSlotId) {
-                if (!currentTimetable) {
-                    showAlert('Vui lòng chọn thời khóa biểu trước.', 'warning');
-                    return;
-                }
-                if (currentTimetable.status !== 'DRAFT') {
-                    showAlert('Chỉ có thể nhập/sửa tiết trên bản TKB dự kiến (DRAFT). Hãy bấm "Tạo v+1" để tạo bản nháp mới!', 'warning');
-                    return;
-                }
-                document.getElementById('formTimetableEntry').reset();
-                document.getElementById('entry-id').value = '';
-                document.getElementById('entry-mode-assignment').checked = true;
-                onEntryAssignModeChanged();
-                document.getElementById('modalEntryTitle').textContent = `Nhập Tiết học Thủ công — Lớp ${currentMatrixData?.schoolClassName || ''}`;
-
-                if (presetDay) {
-                    document.getElementById('entry-dayOfWeek').value = String(presetDay);
-                }
-                const slotSel = document.getElementById('entry-timeSlotId');
-                if (presetSlotId) {
-                    slotSel.value = String(presetSlotId);
-                } else if (!slotSel.value && slotSel.options.length > 1) {
-                    slotSel.value = slotSel.options[1].value;
-                }
-
-                openModal('modalTimetableEntry');
-                refreshManualSlotAvailability();
+                showAlert('Chức năng nhập tiết học thủ công đã được tắt. Vui lòng sử dụng Import Excel/CSV.', 'warning');
             }
 
             function quickAddEntry(dayOfWeek, timeSlotId) {
@@ -1434,22 +1583,7 @@
             }
 
             async function editEntry(entryId) {
-                try {
-                    const res = await fetchApi(`/api/v1/timetable-entries/${entryId}`);
-                    const entry = res.data;
-                    document.getElementById('entry-id').value = entry.id;
-                    document.getElementById('entry-dayOfWeek').value = entry.dayOfWeek;
-                    document.getElementById('entry-timeSlotId').value = entry.timeSlotId;
-                    document.getElementById('entry-mode-assignment').checked = true;
-                    onEntryAssignModeChanged();
-                    document.getElementById('modalEntryTitle').textContent = `Cập nhật Tiết học — Lớp ${currentMatrixData?.schoolClassName || ''}`;
-                    openModal('modalTimetableEntry');
-                    await refreshManualSlotAvailability({
-                        teachingAssignmentId: entry.teachingAssignmentId,
-                        substituteTeacherId: entry.substituteTeacherId || '',
-                        classroomId: entry.classroomId || ''
-                    });
-                } catch (e) {}
+                showAlert('Chức năng chỉnh sửa tiết học thủ công đã được tắt. Vui lòng sử dụng Import Excel/CSV.', 'warning');
             }
 
             async function refreshManualSlotAvailability(preserveSelection = null) {
@@ -1722,14 +1856,7 @@
             }
 
             async function deleteEntry(entryId) {
-                if (!confirm('Bạn có chắc chắn muốn xóa tiết học này khỏi thời khóa biểu?')) return;
-                try {
-                    await fetchApi(`/api/v1/timetable-entries/${entryId}`, {
-                        method: 'DELETE'
-                    });
-                    showAlert('Đã xóa tiết học.');
-                    await loadTimetableForSelectedClass();
-                } catch (e) {}
+                showAlert('Chức năng xóa tiết học thủ công đã được tắt. Vui lòng sử dụng Import Excel/CSV.', 'warning');
             }
 
             // =================================================================
@@ -2140,15 +2267,42 @@
                 } catch (e) {}
             }
 
-            function openCreateClassModal() {
+            function openCreateClassModal(editClassObj = null) {
+                if (!canImportTimetableUser) {
+                    showAlert('Chỉ Hiệu trưởng mới có quyền thêm hoặc sửa lớp học!', 'warning');
+                    return;
+                }
                 document.getElementById('formCreateSchoolClass').reset();
-                if (cachedYears.length > 0) {
-                    document.getElementById('class-yearId').value = document.getElementById('filter-academic-year').value || cachedYears[0].id;
+                const idInput = document.getElementById('class-id');
+                const titleEl = document.getElementById('modalSchoolClassTitle');
+                if (editClassObj) {
+                    if (idInput) idInput.value = editClassObj.id;
+                    if (titleEl) titleEl.textContent = `Chỉnh sửa Lớp học: ${editClassObj.name}`;
+                    document.getElementById('class-yearId').value = editClassObj.academicYearId || '';
+                    document.getElementById('class-name').value = editClassObj.name || '';
+                    document.getElementById('class-gradeLevel').value = editClassObj.gradeLevel || 10;
+                    document.getElementById('class-homeroomTeacherId').value = editClassObj.homeroomTeacherId || '';
+                    document.getElementById('class-capacity').value = editClassObj.capacity || 45;
+                    document.getElementById('class-status').value = editClassObj.status || 'ACTIVE';
+                } else {
+                    if (idInput) idInput.value = '';
+                    if (titleEl) titleEl.textContent = 'Tạo Lớp học Mới';
+                    if (cachedYears.length > 0) {
+                        const preferredYear = document.getElementById('catalog-class-year-filter')?.value
+                            || document.getElementById('filter-academic-year')?.value
+                            || cachedYears[0].id;
+                        document.getElementById('class-yearId').value = preferredYear;
+                    }
                 }
                 openModal('modalCreateSchoolClass');
             }
 
             async function submitCreateSchoolClass() {
+                if (!canImportTimetableUser) {
+                    showAlert('Chỉ Hiệu trưởng mới có quyền thêm hoặc sửa lớp học!', 'warning');
+                    return;
+                }
+                const editId = document.getElementById('class-id')?.value;
                 const teacherVal = document.getElementById('class-homeroomTeacherId').value;
                 const payload = {
                     academicYearId: Number(document.getElementById('class-yearId').value),
@@ -2165,13 +2319,418 @@
                 }
 
                 try {
-                    await fetchApi('/api/v1/classes', {
-                        method: 'POST',
-                        body: JSON.stringify(payload)
-                    });
-                    closeModal('modalCreateSchoolClass');
-                    showAlert('Tạo Lớp học mới thành công!');
+                    if (editId) {
+                        await fetchApi(`/api/v1/classes/${editId}`, {
+                            method: 'PUT',
+                            body: JSON.stringify(payload)
+                        });
+                        closeModal('modalCreateSchoolClass');
+                        showAlert('Cập nhật Lớp học thành công!', 'success');
+                    } else {
+                        await fetchApi('/api/v1/classes', {
+                            method: 'POST',
+                            body: JSON.stringify(payload)
+                        });
+                        closeModal('modalCreateSchoolClass');
+                        showAlert('Tạo Lớp học mới thành công!', 'success');
+                    }
                     await onAcademicYearChanged();
+                    await loadCatalogClasses();
+                    await onCsYearChanged();
+                } catch (e) {}
+            }
+
+            // =========================================================================
+            // TAB 3: QUẢN LÝ MÔN HỌC, LỚP HỌC & CHƯƠNG TRÌNH (CHỈ HIỆU TRƯỞNG)
+            // =========================================================================
+            let catalogSubjects = [];
+            let catalogClasses = [];
+            let catalogClassSubjects = [];
+            let csSemesters = [];
+
+            async function onAcademicCatalogTabOpened() {
+                if (!canImportTimetableUser) {
+                    showAlert('Chức năng này chỉ dành cho Hiệu trưởng!', 'warning');
+                    return;
+                }
+                populateSelect('catalog-class-year-filter', cachedYears, 'id', (y) => y.name, '-- Tất cả năm học --');
+                populateSelect('cs-filter-year', cachedYears, 'id', (y) => y.name);
+                if (cachedYears.length > 0) {
+                    const currentYearId = document.getElementById('filter-academic-year')?.value || cachedYears[0].id;
+                    document.getElementById('cs-filter-year').value = currentYearId;
+                }
+                await Promise.all([loadCatalogSubjects(), loadCatalogClasses(), onCsYearChanged()]);
+            }
+
+            async function loadCatalogSubjects() {
+                try {
+                    const res = await fetchApi('/api/v1/subjects');
+                    catalogSubjects = (res && res.data) ? res.data : [];
+                    renderCatalogSubjects();
+                    populateSelect('cs-subjectId', catalogSubjects.filter(s => s.status === 'ACTIVE'), 'id', (s) => `${s.code} - ${s.name}`);
+                } catch (e) {
+                    console.error('Error loading subjects', e);
+                }
+            }
+
+            function renderCatalogSubjects() {
+                const tbody = document.getElementById('catalog-subjects-tbody');
+                const countEl = document.getElementById('catalog-subject-count');
+                if (!tbody) return;
+                const kw = (document.getElementById('catalog-subject-search')?.value || '').trim().toLowerCase();
+                const list = catalogSubjects.filter(s =>
+                    !kw || (s.code || '').toLowerCase().includes(kw) || (s.name || '').toLowerCase().includes(kw)
+                );
+                if (countEl) countEl.textContent = `${list.length} môn học`;
+                if (list.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">Không có môn học nào.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = list.map(s => {
+                    const statusBadge = s.status === 'ACTIVE'
+                        ? '<span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">Hoạt động</span>'
+                        : '<span class="badge bg-secondary bg-opacity-10 text-secondary border">Ngừng</span>';
+                    return `
+                        <tr>
+                            <td class="ps-3 fw-bold text-primary">${s.code}</td>
+                            <td>
+                                <div class="fw-semibold text-dark">${s.name}</div>
+                                ${s.description ? `<small class="text-muted d-block text-truncate" style="max-width: 210px;" title="${s.description.replace(/"/g, '&quot;')}">${s.description}</small>` : ''}
+                            </td>
+                            <td class="text-center">${statusBadge}</td>
+                            <td class="text-end pe-3 text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 me-1" title="Sửa môn học" onclick="editCatalogSubject(${s.id})">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" title="Xóa môn học" onclick="deleteCatalogSubject(${s.id}, '${(s.name || '').replace(/'/g, "\\'")}')">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>`;
+                }).join('');
+            }
+
+            function openSubjectModal(subjectObj = null) {
+                if (!canImportTimetableUser) {
+                    showAlert('Chỉ Hiệu trưởng mới có quyền thêm hoặc sửa môn học!', 'warning');
+                    return;
+                }
+                document.getElementById('formSubject').reset();
+                const idInput = document.getElementById('subject-id');
+                const titleEl = document.getElementById('modalSubjectTitle');
+                if (subjectObj) {
+                    idInput.value = subjectObj.id;
+                    titleEl.textContent = `Chỉnh sửa Môn học: ${subjectObj.code}`;
+                    document.getElementById('subject-code').value = subjectObj.code || '';
+                    document.getElementById('subject-name').value = subjectObj.name || '';
+                    document.getElementById('subject-description').value = subjectObj.description || '';
+                    document.getElementById('subject-status').value = subjectObj.status || 'ACTIVE';
+                } else {
+                    idInput.value = '';
+                    titleEl.textContent = 'Thêm Môn học Mới';
+                    document.getElementById('subject-status').value = 'ACTIVE';
+                }
+                openModal('modalSubject');
+            }
+
+            function editCatalogSubject(id) {
+                const sub = catalogSubjects.find(s => s.id === id);
+                if (sub) openSubjectModal(sub);
+            }
+
+            async function submitSubjectForm() {
+                if (!canImportTimetableUser) {
+                    showAlert('Chỉ Hiệu trưởng mới có quyền lưu môn học!', 'warning');
+                    return;
+                }
+                const editId = document.getElementById('subject-id').value;
+                const payload = {
+                    code: document.getElementById('subject-code').value.trim().toUpperCase(),
+                    name: document.getElementById('subject-name').value.trim(),
+                    description: document.getElementById('subject-description').value.trim() || null,
+                    status: document.getElementById('subject-status').value
+                };
+                if (!payload.code || !payload.name) {
+                    showAlert('Vui lòng nhập đầy đủ Mã môn học và Tên môn học!', 'warning');
+                    return;
+                }
+                try {
+                    if (editId) {
+                        await fetchApi(`/api/v1/subjects/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
+                        closeModal('modalSubject');
+                        showAlert('Cập nhật môn học thành công!', 'success');
+                    } else {
+                        await fetchApi('/api/v1/subjects', { method: 'POST', body: JSON.stringify(payload) });
+                        closeModal('modalSubject');
+                        showAlert('Thêm mới môn học thành công!', 'success');
+                    }
+                    await loadCatalogSubjects();
+                } catch (e) {}
+            }
+
+            async function deleteCatalogSubject(id, name) {
+                if (!canImportTimetableUser) {
+                    showAlert('Chỉ Hiệu trưởng mới có quyền xóa môn học!', 'warning');
+                    return;
+                }
+                if (!confirm(`Bạn có chắc muốn xóa môn học "${name}"?`)) return;
+                try {
+                    await fetchApi(`/api/v1/subjects/${id}`, { method: 'DELETE' });
+                    showAlert(`Đã xóa môn học "${name}"!`, 'success');
+                    await loadCatalogSubjects();
+                } catch (e) {}
+            }
+
+            async function loadCatalogClasses() {
+                const yearId = document.getElementById('catalog-class-year-filter')?.value || '';
+                const url = yearId ? `/api/v1/classes?academicYearId=${yearId}` : '/api/v1/classes';
+                try {
+                    const res = await fetchApi(url);
+                    catalogClasses = (res && res.data) ? res.data : [];
+                    renderCatalogClasses();
+                } catch (e) {
+                    console.error('Error loading catalog classes', e);
+                }
+            }
+
+            function renderCatalogClasses() {
+                const tbody = document.getElementById('catalog-classes-tbody');
+                const countEl = document.getElementById('catalog-class-count');
+                if (!tbody) return;
+                if (countEl) countEl.textContent = `${catalogClasses.length} lớp học`;
+                if (catalogClasses.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Chưa có lớp học nào.</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = catalogClasses.map(c => {
+                    const statusBadge = c.status === 'ACTIVE'
+                        ? '<span class="badge bg-success bg-opacity-10 text-success border border-success-subtle">Hoạt động</span>'
+                        : (c.status === 'GRADUATED'
+                            ? '<span class="badge bg-info bg-opacity-10 text-info border">Tốt nghiệp</span>'
+                            : '<span class="badge bg-secondary bg-opacity-10 text-secondary border">Tạm ngừng</span>');
+                    return `
+                        <tr>
+                            <td class="ps-3 fw-bold text-dark">${c.name}</td>
+                            <td class="text-center"><span class="badge bg-light text-dark border">Khối ${c.gradeLevel}</span></td>
+                            <td class="small">${c.academicYearName || '--'}</td>
+                            <td class="small">${c.homeroomTeacherName || '<span class="text-muted">Chưa phân công</span>'}</td>
+                            <td class="text-center">${c.capacity || '--'}</td>
+                            <td class="text-center">${statusBadge}</td>
+                            <td class="text-end pe-3 text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 me-1" title="Sửa lớp học" onclick="editCatalogClass(${c.id})">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" title="Xóa lớp học" onclick="deleteCatalogClass(${c.id}, '${(c.name || '').replace(/'/g, "\\'")}')">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>`;
+                }).join('');
+            }
+
+            function editCatalogClass(id) {
+                const cls = catalogClasses.find(c => c.id === id);
+                if (cls) openCreateClassModal(cls);
+            }
+
+            async function deleteCatalogClass(id, name) {
+                if (!canImportTimetableUser) {
+                    showAlert('Chỉ Hiệu trưởng mới có quyền xóa lớp học!', 'warning');
+                    return;
+                }
+                if (!confirm(`Bạn có chắc muốn xóa lớp học "${name}"?`)) return;
+                try {
+                    await fetchApi(`/api/v1/classes/${id}`, { method: 'DELETE' });
+                    showAlert(`Đã xóa lớp học "${name}"!`, 'success');
+                    await onAcademicYearChanged();
+                    await loadCatalogClasses();
+                    await onCsYearChanged();
+                } catch (e) {}
+            }
+
+            async function onCsYearChanged() {
+                const yearId = document.getElementById('cs-filter-year')?.value;
+                if (!yearId) return;
+                try {
+                    const [resSem, resCls] = await Promise.all([
+                        fetchApi(`/api/v1/semesters?academicYearId=${yearId}`),
+                        fetchApi(`/api/v1/classes?academicYearId=${yearId}`)
+                    ]);
+                    csSemesters = (resSem && resSem.data) ? resSem.data : [];
+                    const yearClasses = (resCls && resCls.data) ? resCls.data : [];
+                    populateSelect('cs-filter-semester', csSemesters, 'id', (s) => s.name);
+                    populateSelect('cs-filter-class', yearClasses, 'id', (c) => `${c.name} (Khối ${c.gradeLevel})`);
+
+                    const curSem = document.getElementById('filter-semester')?.value;
+                    const curCls = document.getElementById('filter-class')?.value;
+                    if (curSem && csSemesters.some(s => String(s.id) === String(curSem))) {
+                        document.getElementById('cs-filter-semester').value = curSem;
+                    } else if (csSemesters.length > 0) {
+                        document.getElementById('cs-filter-semester').value = csSemesters[0].id;
+                    }
+                    if (curCls && yearClasses.some(c => String(c.id) === String(curCls))) {
+                        document.getElementById('cs-filter-class').value = curCls;
+                    } else if (yearClasses.length > 0) {
+                        document.getElementById('cs-filter-class').value = yearClasses[0].id;
+                    }
+                    await loadCatalogClassSubjects();
+                } catch (e) {}
+            }
+
+            async function loadCatalogClassSubjects() {
+                const semId = document.getElementById('cs-filter-semester')?.value;
+                const classId = document.getElementById('cs-filter-class')?.value;
+                const tbody = document.getElementById('catalog-cs-tbody');
+                if (!tbody) return;
+                if (!semId || !classId) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted">Chọn đầy đủ Học kỳ và Lớp học để xem chương trình môn học.</td></tr>';
+                    return;
+                }
+                try {
+                    const res = await fetchApi(`/api/v1/class-subjects?classId=${classId}&semesterId=${semId}`);
+                    catalogClassSubjects = (res && res.data) ? res.data : [];
+                    if (catalogClassSubjects.length === 0) {
+                        tbody.innerHTML = `
+                            <tr>
+                                <td colspan="4" class="text-center py-4 text-warning-emphasis bg-warning bg-opacity-10">
+                                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                    Lớp này chưa được cấu hình chương trình môn học (ClassSubject) cho học kỳ đã chọn (sẽ gây lỗi <code>BR-18</code> khi công bố TKB).
+                                    Hãy bấm <strong>"Sao chép từ Học kỳ khác"</strong> hoặc <strong>"Thêm môn vào lớp"</strong>!
+                                </td>
+                            </tr>`;
+                        return;
+                    }
+                    const totalPeriods = catalogClassSubjects.reduce((sum, item) => sum + (item.periodsPerWeek || 0), 0);
+                    tbody.innerHTML = catalogClassSubjects.map(cs => `
+                        <tr>
+                            <td class="ps-3 fw-bold text-primary">${cs.subjectCode || '--'}</td>
+                            <td class="fw-semibold">${cs.subjectName || '--'}</td>
+                            <td class="text-center"><span class="badge bg-primary bg-opacity-10 text-primary border">${cs.periodsPerWeek} tiết / tuần</span></td>
+                            <td class="text-end pe-3 text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 me-1" title="Sửa số tiết" onclick="editClassSubject(${cs.id})">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" title="Xóa khỏi chương trình" onclick="deleteClassSubject(${cs.id}, '${(cs.subjectName || '').replace(/'/g, "\\'")}')">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>`).join('') + `
+                        <tr class="table-light fw-bold">
+                            <td colspan="2" class="ps-3 text-end">Tổng số tiết chuẩn / tuần:</td>
+                            <td class="text-center text-success">${totalPeriods} tiết</td>
+                            <td></td>
+                        </tr>`;
+                } catch (e) {}
+            }
+
+            function openClassSubjectModal(csObj = null) {
+                if (!canImportTimetableUser) {
+                    showAlert('Chỉ Hiệu trưởng mới có quyền cấu hình môn học cho lớp!', 'warning');
+                    return;
+                }
+                const semId = document.getElementById('cs-filter-semester')?.value;
+                const classId = document.getElementById('cs-filter-class')?.value;
+                if (!semId || !classId) {
+                    showAlert('Vui lòng chọn Học kỳ và Lớp học trước!', 'warning');
+                    return;
+                }
+                document.getElementById('formClassSubject').reset();
+                const idInput = document.getElementById('cs-id');
+                const titleEl = document.getElementById('modalClassSubjectTitle');
+                if (csObj) {
+                    idInput.value = csObj.id;
+                    titleEl.textContent = `Sửa số tiết môn ${csObj.subjectName}`;
+                    document.getElementById('cs-subjectId').value = csObj.subjectId;
+                    document.getElementById('cs-periodsPerWeek').value = csObj.periodsPerWeek || 1;
+                } else {
+                    idInput.value = '';
+                    titleEl.textContent = 'Thêm Môn học vào Chương trình Lớp';
+                    document.getElementById('cs-periodsPerWeek').value = 3;
+                }
+                openModal('modalClassSubject');
+            }
+
+            function editClassSubject(id) {
+                const cs = catalogClassSubjects.find(x => x.id === id);
+                if (cs) openClassSubjectModal(cs);
+            }
+
+            async function submitClassSubjectForm() {
+                const editId = document.getElementById('cs-id').value;
+                const payload = {
+                    schoolClassId: Number(document.getElementById('cs-filter-class').value),
+                    semesterId: Number(document.getElementById('cs-filter-semester').value),
+                    subjectId: Number(document.getElementById('cs-subjectId').value),
+                    periodsPerWeek: Number(document.getElementById('cs-periodsPerWeek').value)
+                };
+                if (!payload.schoolClassId || !payload.semesterId || !payload.subjectId || !payload.periodsPerWeek) {
+                    showAlert('Vui lòng chọn môn học và nhập số tiết/tuần hợp lệ!', 'warning');
+                    return;
+                }
+                try {
+                    if (editId) {
+                        await fetchApi(`/api/v1/class-subjects/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
+                        closeModal('modalClassSubject');
+                        showAlert('Cập nhật số tiết môn học thành công!', 'success');
+                    } else {
+                        await fetchApi('/api/v1/class-subjects', { method: 'POST', body: JSON.stringify(payload) });
+                        closeModal('modalClassSubject');
+                        showAlert('Đã thêm môn học vào chương trình lớp!', 'success');
+                    }
+                    await loadCatalogClassSubjects();
+                } catch (e) {}
+            }
+
+            async function deleteClassSubject(id, subjectName) {
+                if (!confirm(`Xóa môn "${subjectName}" khỏi chương trình học kỳ này của lớp?`)) return;
+                try {
+                    await fetchApi(`/api/v1/class-subjects/${id}`, { method: 'DELETE' });
+                    showAlert(`Đã xóa môn "${subjectName}" khỏi chương trình lớp!`, 'success');
+                    await loadCatalogClassSubjects();
+                } catch (e) {}
+            }
+
+            async function copyClassSubjectsFromOtherSemester() {
+                if (!canImportTimetableUser) return;
+                const targetSemId = document.getElementById('cs-filter-semester')?.value;
+                const classId = document.getElementById('cs-filter-class')?.value;
+                if (!targetSemId || !classId) {
+                    showAlert('Vui lòng chọn Học kỳ đích và Lớp học trước!', 'warning');
+                    return;
+                }
+                const otherSem = (csSemesters || []).find(s => String(s.id) !== String(targetSemId));
+                if (!otherSem) {
+                    showAlert('Không tìm thấy học kỳ khác trong năm học để sao chép!', 'warning');
+                    return;
+                }
+                try {
+                    const resSrc = await fetchApi(`/api/v1/class-subjects?classId=${classId}&semesterId=${otherSem.id}`);
+                    const srcList = (resSrc && resSrc.data) ? resSrc.data : [];
+                    if (srcList.length === 0) {
+                        showAlert(`Học kỳ nguồn (${otherSem.name}) chưa có dữ liệu chương trình môn học cho lớp này!`, 'warning');
+                        return;
+                    }
+                    const existingSubjectIds = new Set(catalogClassSubjects.map(x => String(x.subjectId)));
+                    let createdCount = 0;
+                    for (const item of srcList) {
+                        if (existingSubjectIds.has(String(item.subjectId))) continue;
+                        await fetchApi('/api/v1/class-subjects', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                schoolClassId: Number(classId),
+                                semesterId: Number(targetSemId),
+                                subjectId: Number(item.subjectId),
+                                periodsPerWeek: Number(item.periodsPerWeek)
+                            })
+                        });
+                        createdCount++;
+                    }
+                    await loadCatalogClassSubjects();
+                    if (createdCount > 0) {
+                        showAlert(`Đã sao chép ${createdCount} môn học từ "${otherSem.name}" sang học kỳ hiện tại!`, 'success');
+                    } else {
+                        showAlert('Toàn bộ môn học từ học kỳ nguồn đã tồn tại ở học kỳ này.', 'info');
+                    }
                 } catch (e) {}
             }
 
