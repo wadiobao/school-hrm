@@ -620,14 +620,14 @@
                     employeeCode: document.getElementById('emp-code').value.trim(),
                     fullName: document.getElementById('emp-fullname').value.trim(),
                     email: document.getElementById('emp-email').value.trim(),
-                    phone: document.getElementById('emp-phone').value.trim(),
+                    phone: document.getElementById('emp-phone').value.trim() || null,
                     citizenId: document.getElementById('emp-citizenId').value.trim(),
                     dateOfBirth: document.getElementById('emp-dob').value || null,
                     gender: document.getElementById('emp-gender').value,
                     departmentId: document.getElementById('emp-departmentId').value ? parseInt(document.getElementById('emp-departmentId').value) : null,
                     positionId: document.getElementById('emp-positionId').value ? parseInt(document.getElementById('emp-positionId').value) : null,
                     joinDate: document.getElementById('emp-joinDate').value || null,
-                    address: document.getElementById('emp-address').value.trim(),
+                    address: document.getElementById('emp-address').value.trim() || null,
                     username: document.getElementById('emp-username').value.trim() || null,
                     password: document.getElementById('emp-password').value.trim() || null,
                     roleCode: document.getElementById('emp-roleCode').value || 'TEACHER',
@@ -636,6 +636,13 @@
 
                 if (!payload.employeeCode || !payload.fullName || !payload.email || !payload.citizenId || !payload.departmentId || !payload.positionId) {
                     showAlert('Vui lòng điền đầy đủ các trường bắt buộc (*)', 'warning');
+                    return;
+                }
+
+                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                if (!emailRegex.test(payload.email)) {
+                    showAlert('Email cơ quan không đúng định dạng (VD: giaovien@school-hrm.local)', 'warning');
+                    document.getElementById('emp-email').focus();
                     return;
                 }
 

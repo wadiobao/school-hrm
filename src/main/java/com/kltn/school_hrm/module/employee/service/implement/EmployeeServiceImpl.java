@@ -71,14 +71,20 @@ public class EmployeeServiceImpl implements EmployeeService {
 	@Override
 	@Transactional
 	public EmployeeResponse createEmployee(EmployeeCreateRequest request) {
-		if (employeeRepository.existsByEmployeeCode(request.getEmployeeCode())) {
+		String empCode = request.getEmployeeCode().trim();
+		String email = request.getEmail().trim();
+		String citizenId = request.getCitizenId().trim();
+		String phone = (request.getPhone() != null && !request.getPhone().isBlank()) ? request.getPhone().trim() : null;
+		String address = (request.getAddress() != null && !request.getAddress().isBlank()) ? request.getAddress().trim() : null;
+
+		if (employeeRepository.existsByEmployeeCode(empCode)) {
 			throw new IllegalArgumentException("Mã nhân viên đã tồn tại!");
 		}
-		if (employeeRepository.existsByEmail(request.getEmail())) {
+		if (employeeRepository.existsByEmail(email)) {
 			throw new IllegalArgumentException("Email đã tồn tại!");
 		}
 
-		if (employeeRepository.existsByCitizenId(request.getCitizenId())) {
+		if (employeeRepository.existsByCitizenId(citizenId)) {
 			throw new IllegalArgumentException("Căn cước công dân đã tồn tại!");
 		}
 
@@ -93,15 +99,15 @@ public class EmployeeServiceImpl implements EmployeeService {
 		User user = resolveOrCreateUserAccount(null, request);
 
 		Employee employee = Employee.builder()
-				.employeeCode(request.getEmployeeCode().trim())
+				.employeeCode(empCode)
 				.fullName(request.getFullName().trim())
 				.nativeName(request.getNativeName())
 				.dateOfBirth(request.getDateOfBirth())
 				.gender(request.getGender())
-				.email(request.getEmail().trim())
-				.phone(request.getPhone())
-				.address(request.getAddress())
-				.citizenId(request.getCitizenId().trim())
+				.email(email)
+				.phone(phone)
+				.address(address)
+				.citizenId(citizenId)
 				.department(department)
 				.position(position)
 				.status(EmployeeStatus.WORKING)
@@ -131,19 +137,25 @@ public class EmployeeServiceImpl implements EmployeeService {
 
 		String oldCode = employee.getEmployeeCode();
 
+		String newCode = request.getEmployeeCode().trim();
+		String newEmail = request.getEmail().trim();
+		String newCitizenId = request.getCitizenId().trim();
+		String newPhone = (request.getPhone() != null && !request.getPhone().isBlank()) ? request.getPhone().trim() : null;
+		String newAddress = (request.getAddress() != null && !request.getAddress().isBlank()) ? request.getAddress().trim() : null;
+
 		// Kiểm tra trùng employeeCode với bản ghi khác
-		if (!employee.getEmployeeCode().equals(request.getEmployeeCode())
-				&& employeeRepository.existsByEmployeeCode(request.getEmployeeCode())) {
+		if (!employee.getEmployeeCode().equals(newCode)
+				&& employeeRepository.existsByEmployeeCode(newCode)) {
 			throw new IllegalArgumentException("Mã nhân viên đã tồn tại!");
 		}
 		// Kiểm tra trùng email với bản ghi khác
-		if (!employee.getEmail().equals(request.getEmail())
-				&& employeeRepository.existsByEmail(request.getEmail())) {
+		if (!employee.getEmail().equals(newEmail)
+				&& employeeRepository.existsByEmail(newEmail)) {
 			throw new IllegalArgumentException("Email đã tồn tại!");
 		}
 
-		if (!employee.getCitizenId().equals(request.getCitizenId())
-				&& employeeRepository.existsByCitizenId(request.getCitizenId())) {
+		if (!employee.getCitizenId().equals(newCitizenId)
+				&& employeeRepository.existsByCitizenId(newCitizenId)) {
 			throw new IllegalArgumentException("Căn cước công dân đã tồn tại!");
 		}
 
@@ -160,15 +172,15 @@ public class EmployeeServiceImpl implements EmployeeService {
 			employee.setUser(updatedUser);
 		}
 
-		employee.setEmployeeCode(request.getEmployeeCode().trim());
+		employee.setEmployeeCode(newCode);
 		employee.setFullName(request.getFullName().trim());
 		employee.setNativeName(request.getNativeName());
 		employee.setDateOfBirth(request.getDateOfBirth());
 		employee.setGender(request.getGender());
-		employee.setEmail(request.getEmail().trim());
-		employee.setPhone(request.getPhone());
-		employee.setAddress(request.getAddress());
-		employee.setCitizenId(request.getCitizenId().trim());
+		employee.setEmail(newEmail);
+		employee.setPhone(newPhone);
+		employee.setAddress(newAddress);
+		employee.setCitizenId(newCitizenId);
 		employee.setDepartment(department);
 		employee.setPosition(position);
 		if (request.getJoinDate() != null) {
@@ -349,11 +361,13 @@ public class EmployeeServiceImpl implements EmployeeService {
 			userEmail = usernameToCreate + "@school.edu.vn";
 		}
 
+		String userPhone = (request.getPhone() != null && !request.getPhone().isBlank()) ? request.getPhone().trim() : null;
+
 		User newUser = User.builder()
 				.username(usernameToCreate)
 				.passwordHash(passwordEncoder.encode(pwdToEncode))
 				.email(userEmail)
-				.phone(request.getPhone())
+				.phone(userPhone)
 				.role(role)
 				.status(UserStatus.ACTIVE)
 				.build();

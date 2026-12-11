@@ -38,8 +38,18 @@ async function fetchApi(url, options = {}) {
         const data = text ? JSON.parse(text) : {};
 
         if (!response.ok) {
-            const errorMsg = data.message || (data.errors ? Object.values(data.errors).join(', ') : 'Thao tác không thành công');
-            throw new Error(errorMsg);
+            let errorMsg = data.message;
+            // Nếu backend trả về lỗi validation theo từng trường trong data.data hoặc data.errors -> hiển thị rõ chi tiết
+            if ((!errorMsg || errorMsg === 'Validation failed') && data.data && typeof data.data === 'object' && !Array.isArray(data.data)) {
+                const fieldMsgs = Object.values(data.data).filter(v => typeof v === 'string' && v.trim().length > 0);
+                if (fieldMsgs.length > 0) {
+                    errorMsg = 'Dữ liệu không hợp lệ: ' + fieldMsgs.join('; ');
+                }
+            }
+            if (!errorMsg && data.errors && typeof data.errors === 'object') {
+                errorMsg = Object.values(data.errors).join('; ');
+            }
+            throw new Error(errorMsg || 'Thao tác không thành công');
         }
 
         return data;
