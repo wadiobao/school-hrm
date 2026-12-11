@@ -70,6 +70,10 @@ public class Employee extends BaseEntity {
 	@Convert(converter = CccdEncryptionConverter.class)
 	private String citizenId;
 
+	/** Blind index (HMAC-SHA256) phục vụ kiểm tra trùng CCCD chính xác khi citizenId mã hóa AES-GCM */
+	@Column(name = "citizen_id_hash", length = 64)
+	private String citizenIdHash;
+
 	@Enumerated(EnumType.STRING)
 	@Column(name = "teacher_type", length = 20)
 	private TeacherType teacherType;

@@ -5,6 +5,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -81,6 +82,25 @@ public class AesEncryptor {
             return new String(plainTextBytes, StandardCharsets.UTF_8);
         } catch (Exception e) {
             throw new RuntimeException("Lỗi giải mã dữ liệu AES", e);
+        }
+    }
+
+    /**
+     * Tạo mã băm định danh tất định (HMAC-SHA256) phục vụ kiểm tra trùng lặp (blind index)
+     * cho dữ liệu đã mã hóa AES-GCM (vốn dùng IV ngẫu nhiên mỗi lần mã hóa).
+     */
+    public String hashForLookup(String plainText) {
+        if (plainText == null || plainText.isBlank()) {
+            return null;
+        }
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            SecretKeySpec hmacKey = new SecretKeySpec(secretKey.getEncoded(), "HmacSHA256");
+            mac.init(hmacKey);
+            byte[] hashBytes = mac.doFinal(plainText.trim().getBytes(StandardCharsets.UTF_8));
+            return new String(Hex.encode(hashBytes));
+        } catch (Exception e) {
+            throw new RuntimeException("Lỗi tạo mã băm tra cứu dữ liệu", e);
         }
     }
 }

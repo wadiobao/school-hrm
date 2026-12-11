@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
 @Data
@@ -31,6 +32,7 @@ public class EmployeeCreateRequest {
 	private String address;
 
 	@NotBlank(message = "Căn cước công dân không được để trống")
+	@Pattern(regexp = "^\\d{12}$", message = "Căn cước công dân (CCCD) phải gồm đúng 12 chữ số")
 	private String citizenId;
 
 	@NotNull(message = "Phòng ban/Khoa là bắt buộc")

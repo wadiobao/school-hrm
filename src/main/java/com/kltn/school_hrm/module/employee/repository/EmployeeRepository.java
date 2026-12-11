@@ -49,6 +49,16 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long> {
 
 	boolean existsByCitizenId(String citizenId);
 
+	boolean existsByCitizenIdHash(String citizenIdHash);
+
+	boolean existsByCitizenIdHashAndIdNot(String citizenIdHash, Long id);
+
+	List<Employee> findByCitizenIdHashIsNull();
+
+	boolean existsByPhone(String phone);
+
+	boolean existsByPhoneAndIdNot(String phone, Long id);
+
 	List<Employee> findByStatusIn(List<EmployeeStatus> statuses);
 
 	@Query("SELECT e FROM Employee e WHERE e.user.role.roleCode = :roleCode")

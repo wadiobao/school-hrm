@@ -74,6 +74,8 @@ public class EmployeeServiceImpl implements EmployeeService {
 		String empCode = request.getEmployeeCode().trim();
 		String email = request.getEmail().trim();
 		String citizenId = request.getCitizenId().trim();
+		validateCitizenIdFormat(citizenId);
+		String citizenIdHash = aesEncryptor.hashForLookup(citizenId);
 		String phone = (request.getPhone() != null && !request.getPhone().isBlank()) ? request.getPhone().trim() : null;
 		String address = (request.getAddress() != null && !request.getAddress().isBlank()) ? request.getAddress().trim() : null;
 
@@ -83,9 +85,11 @@ public class EmployeeServiceImpl implements EmployeeService {
 		if (employeeRepository.existsByEmail(email)) {
 			throw new IllegalArgumentException("Email đã tồn tại!");
 		}
-
-		if (employeeRepository.existsByCitizenId(citizenId)) {
-			throw new IllegalArgumentException("Căn cước công dân đã tồn tại!");
+		if (phone != null && employeeRepository.existsByPhone(phone)) {
+			throw new IllegalArgumentException("Số điện thoại đã tồn tại!");
+		}
+		if (isDuplicateCitizenId(citizenId, citizenIdHash, null)) {
+			throw new IllegalArgumentException("Căn cước công dân (CCCD) '" + citizenId + "' đã tồn tại trên hệ thống!");
 		}
 
 		Department department = departmentRepository.findById(request.getDepartmentId())
@@ -108,6 +112,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 				.phone(phone)
 				.address(address)
 				.citizenId(citizenId)
+				.citizenIdHash(citizenIdHash)
 				.department(department)
 				.position(position)
 				.status(EmployeeStatus.WORKING)
@@ -140,6 +145,8 @@ public class EmployeeServiceImpl implements EmployeeService {
 		String newCode = request.getEmployeeCode().trim();
 		String newEmail = request.getEmail().trim();
 		String newCitizenId = request.getCitizenId().trim();
+		validateCitizenIdFormat(newCitizenId);
+		String newCitizenIdHash = aesEncryptor.hashForLookup(newCitizenId);
 		String newPhone = (request.getPhone() != null && !request.getPhone().isBlank()) ? request.getPhone().trim() : null;
 		String newAddress = (request.getAddress() != null && !request.getAddress().isBlank()) ? request.getAddress().trim() : null;
 
@@ -153,10 +160,11 @@ public class EmployeeServiceImpl implements EmployeeService {
 				&& employeeRepository.existsByEmail(newEmail)) {
 			throw new IllegalArgumentException("Email đã tồn tại!");
 		}
-
-		if (!employee.getCitizenId().equals(newCitizenId)
-				&& employeeRepository.existsByCitizenId(newCitizenId)) {
-			throw new IllegalArgumentException("Căn cước công dân đã tồn tại!");
+		if (newPhone != null && employeeRepository.existsByPhoneAndIdNot(newPhone, id)) {
+			throw new IllegalArgumentException("Số điện thoại đã tồn tại!");
+		}
+		if (isDuplicateCitizenId(newCitizenId, newCitizenIdHash, id)) {
+			throw new IllegalArgumentException("Căn cước công dân (CCCD) '" + newCitizenId + "' đã tồn tại trên hệ thống!");
 		}
 
 		Department department = departmentRepository.findById(request.getDepartmentId())
@@ -181,6 +189,7 @@ public class EmployeeServiceImpl implements EmployeeService {
 		employee.setPhone(newPhone);
 		employee.setAddress(newAddress);
 		employee.setCitizenId(newCitizenId);
+		employee.setCitizenIdHash(newCitizenIdHash);
 		employee.setDepartment(department);
 		employee.setPosition(position);
 		if (request.getJoinDate() != null) {
@@ -295,6 +304,41 @@ public class EmployeeServiceImpl implements EmployeeService {
 		} catch (IOException e) {
 			throw new RuntimeException("Không thể đọc file ảnh khuôn mặt mẫu: " + e.getMessage(), e);
 		}
+	}
+
+	private void validateCitizenIdFormat(String citizenId) {
+		if (citizenId == null || !citizenId.matches("^\\d{12}$")) {
+			throw new IllegalArgumentException("Căn cước công dân (CCCD) phải gồm đúng 12 chữ số!");
+		}
+	}
+
+	/**
+	 * Kiểm tra trùng CCCD kể cả khi dữ liệu được mã hóa AES-GCM (IV ngẫu nhiên):
+	 * 1) Tra cứu nhanh theo blind index citizenIdHash (HMAC-SHA256).
+	 * 2) Quét đối chiếu các bản ghi cũ chưa có citizenIdHash (giải mã qua JPA AttributeConverter).
+	 */
+	private boolean isDuplicateCitizenId(String plainCitizenId, String citizenIdHash, Long excludeEmployeeId) {
+		if (citizenIdHash != null) {
+			boolean hashExists = (excludeEmployeeId == null)
+					? employeeRepository.existsByCitizenIdHash(citizenIdHash)
+					: employeeRepository.existsByCitizenIdHashAndIdNot(citizenIdHash, excludeEmployeeId);
+			if (hashExists) {
+				return true;
+			}
+		}
+
+		List<Employee> legacyWithoutHash = employeeRepository.findByCitizenIdHashIsNull();
+		if (legacyWithoutHash != null) {
+			for (Employee existing : legacyWithoutHash) {
+				if (excludeEmployeeId != null && excludeEmployeeId.equals(existing.getId())) {
+					continue;
+				}
+				if (existing.getCitizenId() != null && plainCitizenId.equals(existing.getCitizenId().trim())) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private User resolveOrCreateUserAccount(User existingUser, EmployeeCreateRequest request) {

@@ -97,8 +97,13 @@
                                     <input type="text" id="emp-phone" class="form-control" placeholder="0901234567">
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label required">Căn cước công dân (CCCD) *</label>
-                                    <input type="text" id="emp-citizenId" class="form-control" required placeholder="12 chữ số">
+                                    <label class="form-label required d-flex justify-content-between align-items-center">
+                                        <span>Căn cước công dân (CCCD) *</span>
+                                        <small id="emp-citizenId-counter" class="text-muted fw-normal">0/12 số</small>
+                                    </label>
+                                    <input type="text" id="emp-citizenId" class="form-control" required
+                                           maxlength="12" minlength="12" inputmode="numeric" pattern="\d{12}"
+                                           placeholder="Nhập đúng 12 chữ số" oninput="onCitizenIdInput(this)">
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label">Ngày sinh</label>
@@ -560,12 +565,30 @@
                 }
             }
 
+            function onCitizenIdInput(input) {
+                if (!input) return;
+                const digitsOnly = input.value.replace(/\D/g, '').slice(0, 12);
+                if (input.value !== digitsOnly) {
+                    input.value = digitsOnly;
+                }
+                updateCitizenIdCounter(digitsOnly);
+            }
+
+            function updateCitizenIdCounter(val) {
+                const counter = document.getElementById('emp-citizenId-counter');
+                if (!counter) return;
+                const len = (val || '').length;
+                counter.textContent = `${len}/12 số`;
+                counter.className = len === 12 ? 'text-success fw-semibold' : (len > 0 ? 'text-danger fw-semibold' : 'text-muted fw-normal');
+            }
+
             function openAddEmployeeModal() {
                 document.getElementById('employeeForm').reset();
                 document.getElementById('emp-id').value = '';
                 document.getElementById('emp-username').value = '';
                 document.getElementById('emp-password').value = '';
                 document.getElementById('emp-roleCode').value = 'TEACHER';
+                updateCitizenIdCounter('');
                 clearSelectedFaceSample();
                 document.getElementById('employeeModalTitle').textContent = 'Thêm mới Nhân viên & Đăng ký Face ID';
                 openModal('employeeModal');
@@ -583,6 +606,7 @@
                         document.getElementById('emp-email').value = emp.email || '';
                         document.getElementById('emp-phone').value = emp.phone || '';
                         document.getElementById('emp-citizenId').value = emp.citizenId || '';
+                        updateCitizenIdCounter(emp.citizenId || '');
                         document.getElementById('emp-dob').value = emp.dateOfBirth || '';
                         document.getElementById('emp-gender').value = emp.gender || 'NAM';
                         document.getElementById('emp-departmentId').value = emp.departmentId || '';
@@ -643,6 +667,12 @@
                 if (!emailRegex.test(payload.email)) {
                     showAlert('Email cơ quan không đúng định dạng (VD: giaovien@school-hrm.local)', 'warning');
                     document.getElementById('emp-email').focus();
+                    return;
+                }
+
+                if (!/^\d{12}$/.test(payload.citizenId)) {
+                    showAlert(`Căn cước công dân (CCCD) phải gồm đúng 12 chữ số (hiện tại: ${payload.citizenId.length} ký tự)!`, 'warning');
+                    document.getElementById('emp-citizenId').focus();
                     return;
                 }
 
